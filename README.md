@@ -1,5 +1,7 @@
 # NativeReplayCam
 
+English | [简体中文](README.zh-Hans.md)
+
 NativeReplayCam is a Home Assistant custom integration (HACS-compatible) that
 connects **multi-brand cameras and doorbells** and provides:
 
