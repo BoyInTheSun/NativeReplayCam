@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "添加摄像机或门铃",
+        "description": "使用 ONVIF 凭据连接。品牌私有协议（海康、大华）会自动识别。",
+        "data": {
+          "host": "主机 / IP 地址",
+          "port": "端口",
+          "username": "用户名",
+          "password": "密码",
+          "channel": "通道",
+          "name": "名称"
+        },
+        "data_description": {
+          "channel": "设备上的摄像机通道，通常为 1"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接到设备",
+      "invalid_auth": "认证失败",
+      "unknown": "未知错误"
+    },
+    "abort": {
+      "already_configured": "该设备已配置",
+      "reauth_successful": "重新认证成功"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "NativeReplayCam 选项",
+        "description": "配置直播、音频与录像回放。",
+        "data": {
+          "go2rtc_url": "go2rtc API 地址",
+          "scan_interval": "扫描间隔（秒）",
+          "stream_profile": "码流类型",
+          "replay_source": "回放来源",
+          "recording_dir": "本地录像目录",
+          "enable_webrtc": "启用 WebRTC 直播"
+        },
+        "data_description": {
+          "go2rtc_url": "go2rtc REST API 基础地址，例如 http://127.0.0.1:1984",
+          "stream_profile": "main = 高清主码流，sub = 低带宽子码流",
+          "replay_source": "auto = 优先摄像机存储，失败后回退到本地文件",
+          "recording_dir": "回放来源为本地时扫描的录像目录",
+          "enable_webrtc": "使用 WebRTC（go2rtc）实现低延迟直播与双向对讲"
+        }
+      }
+    },
+    "error": {
+      "invalid_go2rtc_url": "无法访问 go2rtc API",
+      "invalid_recording_dir": "录像目录不存在或不可读"
+    }
+  },
+  "entity": {
+    "camera": {
+      "name": "摄像机"
+    },
+    "replay_source_select": {
+      "name": "回放来源",
+      "state": {
+        "auto": "自动",
+        "onvif": "摄像机存储",
+        "local": "本地文件"
+      }
+    }
+  }
+}

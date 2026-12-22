@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a camera or doorbell",
+        "description": "Connect using ONVIF credentials. Brand specific protocols (Hikvision, Dahua) are detected automatically.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "channel": "Channel",
+          "name": "Name"
+        },
+        "data_description": {
+          "channel": "Camera channel on the device, usually 1"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the device",
+      "invalid_auth": "Invalid authentication",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This device is already configured",
+      "reauth_successful": "Re-authentication was successful"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "NativeReplayCam options",
+        "description": "Configure live view, audio and recording playback.",
+        "data": {
+          "go2rtc_url": "go2rtc API URL",
+          "scan_interval": "Scan interval (seconds)",
+          "stream_profile": "Stream profile",
+          "replay_source": "Replay source",
+          "recording_dir": "Local recordings directory",
+          "enable_webrtc": "Enable WebRTC live view"
+        },
+        "data_description": {
+          "go2rtc_url": "Base URL of the go2rtc REST API, e.g. http://127.0.0.1:1984",
+          "stream_profile": "main = high quality, sub = low bandwidth",
+          "replay_source": "auto = on-camera storage first, falling back to local files",
+          "recording_dir": "Directory scanned for recordings when replay source is local",
+          "enable_webrtc": "Use WebRTC (go2rtc) for low latency live view and two-way audio"
+        }
+      }
+    },
+    "error": {
+      "invalid_go2rtc_url": "Could not reach the go2rtc API",
+      "invalid_recording_dir": "Recording directory does not exist or is not readable"
+    }
+  },
+  "entity": {
+    "camera": {
+      "name": "Camera"
+    },
+    "replay_source_select": {
+      "name": "Replay source",
+      "state": {
+        "auto": "Auto",
+        "onvif": "On-camera storage",
+        "local": "Local files"
+      }
+    }
+  }
+}

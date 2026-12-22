@@ -1,0 +1,3 @@
+# Dependencies for local development and CI.
+pytest>=8.0
+ruff>=0.4

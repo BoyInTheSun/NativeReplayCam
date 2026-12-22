@@ -1,0 +1,136 @@
+snapshot:
+  name: Take snapshot
+  description: Capture a JPEG snapshot from a NativeReplayCam camera.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to capture.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam
+    file_path:
+      name: File path
+      description: Absolute path to save the JPEG to. Defaults to the configured recordings directory.
+      required: false
+      example: /config/www/snapshot.jpg
+      selector:
+        text:
+  response:
+    file_path:
+      description: Absolute path the snapshot was written to.
+      example: /config/www/snapshot.jpg
+
+ptz:
+  name: Move camera
+  description: Nudge a PTZ camera in a direction.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to move.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam
+    direction:
+      name: Direction
+      description: Direction to move.
+      required: true
+      selector:
+        select:
+          options:
+            - left
+            - right
+            - up
+            - down
+            - zoom_in
+            - zoom_out
+    distance:
+      name: Distance
+      description: Relative movement speed, between 0.01 and 1.0.
+      required: false
+      default: 0.5
+      selector:
+        number:
+          min: 0.01
+          max: 1
+          step: 0.01
+
+start_talk:
+  name: Start two-way audio
+  description: Start talking back to the camera/doorbell speaker.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to talk through.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam
+
+stop_talk:
+  name: Stop two-way audio
+  description: Stop talking back to the camera/doorbell speaker.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to stop talking through.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam
+
+start_replay:
+  name: Start recording playback
+  description: Find and start playback of a recording for the requested time window.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to replay recordings for.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam
+    start_time:
+      name: Start time
+      description: Start of the replay window. Defaults to one hour before end time.
+      required: false
+      selector:
+        datetime:
+    end_time:
+      name: End time
+      description: End of the replay window. Defaults to now.
+      required: false
+      selector:
+        datetime:
+  response:
+    playback_url:
+      description: URL that plays back the found recording.
+      example: rtsp://192.168.1.10:554/Streaming/tracks/101
+    recording_count:
+      description: Number of recordings found.
+      example: 3
+
+stop_replay:
+  name: Stop recording playback
+  description: Stop the active recording playback.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity to stop replaying.
+      required: true
+      example: camera.front_door
+      selector:
+        entity:
+          domain: camera
+          integration: nativereplaycam

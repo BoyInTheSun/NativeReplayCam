@@ -1,0 +1,16 @@
+{
+  "domain": "nativereplaycam",
+  "name": "NativeReplayCam",
+  "codeowners": ["@nativereplaycam"],
+  "config_flow": true,
+  "dependencies": ["ffmpeg"],
+  "documentation": "https://github.com/nativereplaycam/NativeReplayCam",
+  "integration_type": "device",
+  "iot_class": "local_poll",
+  "loggers": ["zeep", "wsdiscovery"],
+  "requirements": [
+    "onvif-zeep-async==3.1.12",
+    "zeep[async]==4.2.1"
+  ],
+  "version": "0.1.0"
+}
