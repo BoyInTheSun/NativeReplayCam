@@ -45,6 +45,8 @@ class BrandAdapter(ABC):
         password: str,
         channel: int = 1,
         session: aiohttp.ClientSession | None = None,
+        manufacturer: str = "",
+        model: str = "",
     ) -> None:
         self.host = host
         self.port = port
@@ -52,6 +54,8 @@ class BrandAdapter(ABC):
         self.password = password
         self.channel = channel
         self.session = session
+        self.manufacturer = manufacturer
+        self.model = model
 
     # -- Detection ---------------------------------------------------------
 
@@ -74,6 +78,16 @@ class BrandAdapter(ABC):
         """Fetch a JPEG snapshot from the device."""
         response = await self._request("GET", self.get_snapshot_url())
         return await response.read()
+
+    # -- Device / channel discovery ----------------------------------------
+
+    def get_device_type(self) -> str:
+        """Return the raw device type reported by the device (NVR, IPC, ...)."""
+        return ""
+
+    async def get_channel_count(self) -> int | None:
+        """Return the number of camera channels, or None when unknown."""
+        return None
 
     # -- Two-way audio -----------------------------------------------------
 

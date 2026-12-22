@@ -14,10 +14,23 @@ connects **multi-brand cameras and doorbells** and provides:
 | Brand | Detection | Live view | Two-way audio | Playback |
 |-------|-----------|-----------|---------------|----------|
 | ONVIF generic (many brands) | automatic | RTSP | — | ONVIF Replay |
-| Hikvision / EZVIZ | automatic | ISAPI RTSP | ISAPI TwoWayAudio | ISAPI ContentMgmt |
-| Dahua / Amcrest / Imou | automatic | HTTP CGI RTSP | WebRTC backchannel | recordFinder CGI |
+| Hikvision / EZVIZ (incl. NVR) | automatic | ISAPI RTSP | ISAPI TwoWayAudio | ISAPI ContentMgmt |
+| Dahua / Amcrest / Imou (incl. NVR) | automatic | HTTP CGI RTSP | WebRTC backchannel | recordFinder CGI |
+| TP-Link Tapo / Kasa | automatic | RTSP | — | ONVIF Replay |
 
 Brand adapters are pluggable: see `custom_components/nativereplaycam/sdk/`.
+
+### Recorders and multi-channel devices
+
+Hikvision and Dahua **network video recorders (NVR/DVR)** are supported. When
+the integration detects multiple channels it asks which channels to expose and
+creates one `camera` entity per channel (e.g. `camera.channel_3`). Per-channel
+services (`snapshot`, `ptz`, `start_talk`, `stop_talk`) accept an optional
+`channel` field and otherwise follow the channel of the selected camera entity.
+
+> TP-Link Tapo cameras expose RTSP only after a **Camera Account** has been
+> created in the Tapo app (Tapo app → camera settings → Advanced → Camera
+> Account). Snapshots fall back to ONVIF; two-way audio is not supported.
 
 ## Architecture
 
@@ -31,7 +44,7 @@ custom_components/nativereplaycam/
 ├── services.py        services.yaml handlers
 ├── diagnostics.py     redacted diagnostics
 ├── onvif/             async ONVIF client, replay, discovery
-├── sdk/               brand adapters (base, registry, hikvision, dahua)
+├── sdk/               brand adapters (base, registry, hikvision, dahua, tplink)
 ├── webrtc/            go2rtc REST client
 ├── replay/            playback sources (onvif, local)
 └── translations/      en + zh-Hans
@@ -54,7 +67,8 @@ and restart Home Assistant.
 
 1. Go to **Settings → Devices & Services → Add Integration → NativeReplayCam**.
 2. Enter the device **host/port** and **ONVIF username/password**. The brand
-   (Hikvision / Dahua / generic ONVIF) is detected automatically.
+   (Hikvision / Dahua / TP-Link / generic ONVIF) is detected automatically and
+   recorders expose a channel-selection step.
 3. Use the **Options** flow to configure:
    - `go2rtc_url` — base URL of the go2rtc REST API (default
      `http://127.0.0.1:1984`). Required for WebRTC live view and two-way audio.

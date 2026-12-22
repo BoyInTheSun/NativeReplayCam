@@ -15,6 +15,9 @@ CONF_PORT = "port"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_CHANNEL = "channel"
+CONF_CHANNELS = "channels"
+CONF_CHANNEL_COUNT = "channel_count"
+CONF_DEVICE_TYPE = "device_type"
 
 # Config entry option keys (user adjustable after setup).
 CONF_BRAND = "brand"
@@ -37,7 +40,14 @@ BRAND_AUTO = "auto"
 BRAND_ONVIF = "onvif"
 BRAND_HIKVISION = "hikvision"
 BRAND_DAHUA = "dahua"
-BRANDS: tuple[str, ...] = (BRAND_AUTO, BRAND_ONVIF, BRAND_HIKVISION, BRAND_DAHUA)
+BRAND_TPLINK = "tplink"
+BRANDS: tuple[str, ...] = (
+    BRAND_AUTO,
+    BRAND_ONVIF,
+    BRAND_HIKVISION,
+    BRAND_DAHUA,
+    BRAND_TPLINK,
+)
 
 # Stream profile identifiers.
 STREAM_PROFILE_MAIN = "main"
@@ -65,6 +75,7 @@ SERVICE_START_REPLAY = "start_replay"
 SERVICE_STOP_REPLAY = "stop_replay"
 
 # Service field names.
+ATTR_CHANNEL = "channel"
 ATTR_DIRECTION = "direction"
 ATTR_DISTANCE = "distance"
 ATTR_START_TIME = "start_time"
@@ -73,6 +84,7 @@ ATTR_TRACK_TOKEN = "track_token"
 
 # Extra state attributes exposed on the camera entity.
 ATTR_BRAND = "brand"
+ATTR_DEVICE_TYPE = "device_type"
 ATTR_MANUFACTURER = "manufacturer"
 ATTR_MODEL = "model"
 ATTR_SERIAL_NUMBER = "serial_number"

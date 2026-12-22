@@ -14,6 +14,8 @@ class DeviceInfo:
     model: str = ""
     firmware_version: str | None = None
     serial_number: str | None = None
+    device_type: str = ""
+    channel_count: int | None = None
 
 
 @dataclass(frozen=True)

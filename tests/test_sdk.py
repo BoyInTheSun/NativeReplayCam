@@ -5,6 +5,7 @@ from custom_components.nativereplaycam.const import (
     BRAND_DAHUA,
     BRAND_HIKVISION,
     BRAND_ONVIF,
+    BRAND_TPLINK,
 )
 from custom_components.nativereplaycam.sdk import (
     create_adapter,
@@ -13,6 +14,8 @@ from custom_components.nativereplaycam.sdk import (
 )
 from custom_components.nativereplaycam.sdk.dahua import DahuaAdapter
 from custom_components.nativereplaycam.sdk.hikvision import HikvisionAdapter
+from custom_components.nativereplaycam.sdk.onvif import OnvifAdapter
+from custom_components.nativereplaycam.sdk.tplink import TplinkAdapter
 
 
 def test_detect_hikvision_manufacturer() -> None:
@@ -23,6 +26,12 @@ def test_detect_hikvision_manufacturer() -> None:
 def test_detect_dahua_manufacturer() -> None:
     assert detect_brand("Dahua Technology") == BRAND_DAHUA
     assert detect_brand("Amcrest") == BRAND_DAHUA
+
+
+def test_detect_tplink_manufacturer() -> None:
+    assert detect_brand("TP-Link") == BRAND_TPLINK
+    assert detect_brand("TP-LINK Systems Inc.", "Tapo C100") == BRAND_TPLINK
+    assert detect_brand("TP-Link", "Kasa KC410S") == BRAND_TPLINK
 
 
 def test_detect_unknown_falls_back_to_onvif() -> None:
@@ -45,6 +54,11 @@ def test_create_adapter_returns_brand_adapter() -> None:
     )
     assert isinstance(adapter, HikvisionAdapter)
     assert adapter.channel == 2
+
+
+def test_create_adapter_falls_back_to_onvif_adapter() -> None:
+    adapter = create_adapter(BRAND_ONVIF, "192.168.1.99", 80, "admin", "pass")
+    assert isinstance(adapter, OnvifAdapter)
 
 
 def test_hikvision_stream_url() -> None:
@@ -75,3 +89,51 @@ def test_dahua_stream_and_snapshot_url() -> None:
         adapter.get_snapshot_url()
         == "http://192.168.1.11:80/cgi-bin/snapshot.cgi?channel=1"
     )
+
+
+def test_tplink_tapo_stream_urls() -> None:
+    adapter = TplinkAdapter(
+        "192.168.1.20", 80, "admin", "pass", channel=1, model="Tapo C100"
+    )
+    assert adapter.get_stream_url("main") == (
+        "rtsp://admin:pass@192.168.1.20:554/stream1"
+    )
+    assert adapter.get_stream_url("sub") == (
+        "rtsp://admin:pass@192.168.1.20:554/stream2"
+    )
+
+
+def test_tplink_kasa_stream_urls() -> None:
+    adapter = TplinkAdapter(
+        "192.168.1.21", 80, "admin", "pass", channel=1, model="Kasa KC410S"
+    )
+    assert adapter.get_stream_url("main").endswith("/video1")
+    assert adapter.get_stream_url("sub").endswith("/video2")
+
+
+def test_hikvision_nvr_device_type_and_channel_count() -> None:
+    xml = (
+        "<DeviceInfo>"
+        "<deviceType>NVR</deviceType>"
+        "<channelNumber>8</channelNumber>"
+        "</DeviceInfo>"
+    )
+    assert HikvisionAdapter._parse_device_type(xml) == "NVR"
+    assert HikvisionAdapter._parse_channel_number(xml) == 8
+
+
+def test_dahua_nvr_device_type_and_channel_count() -> None:
+    assert DahuaAdapter._parse_device_type("NVR") == "NVR"
+    assert DahuaAdapter._parse_device_type("type=NVR") == "NVR"
+    assert DahuaAdapter._parse_channel_number("<channelNum>4</channelNum>") == 4
+
+
+def test_hikvision_nvr_channel_stream_url() -> None:
+    adapter = HikvisionAdapter("192.168.1.10", 80, "admin", "pass", channel=3)
+    assert adapter.get_stream_url("main").endswith("/Streaming/Channels/301")
+
+
+def test_dahua_nvr_channel_stream_url() -> None:
+    adapter = DahuaAdapter("192.168.1.11", 80, "admin", "pass", channel=3)
+    assert "channel=3" in adapter.get_stream_url("main")
+    assert "channel=3" in adapter.get_snapshot_url()

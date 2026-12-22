@@ -11,6 +11,7 @@ HTTP CGI reference:
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -42,6 +43,34 @@ class DahuaAdapter(BrandAdapter):
 
     def get_snapshot_url(self) -> str:
         return f"{self._http_base()}/cgi-bin/snapshot.cgi?channel={self.channel}"
+
+    # -- Device / channel discovery (Dahua CGI) ----------------------------
+
+    async def get_device_type(self) -> str:
+        """Return the device type reported by magicBox (e.g. NVR, IPC, DVR)."""
+        url = f"{self._http_base()}/cgi-bin/magicBox.cgi?action=getDeviceType"
+        response = await self._request("GET", url)
+        return self._parse_device_type(await response.text())
+
+    async def get_channel_count(self) -> int | None:
+        """Return the number of video input channels on the recorder."""
+        url = f"{self._http_base()}/cgi-bin/devVideoInput.cgi?action=getCaps"
+        response = await self._request("GET", url)
+        return self._parse_channel_number(await response.text())
+
+    @staticmethod
+    def _parse_device_type(text: str) -> str:
+        """Normalise a magicBox device type response (plain text or key=value)."""
+        text = (text or "").strip()
+        if "=" in text:
+            text = text.split("=", 1)[1]
+        return text.strip()
+
+    @staticmethod
+    def _parse_channel_number(xml_text: str) -> int | None:
+        """Parse ``<channelNum>`` out of a devVideoInput getCaps response."""
+        match = re.search(r"<channelNum>(\d+)</channelNum>", xml_text or "")
+        return int(match.group(1)) if match else None
 
     async def start_talk(self) -> None:
         # Dahua backchannel audio is usually driven by the WebRTC source

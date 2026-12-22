@@ -14,6 +14,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
+    ATTR_CHANNEL,
     ATTR_DIRECTION,
     ATTR_DISTANCE,
     ATTR_END_TIME,
@@ -28,7 +29,10 @@ from .const import (
 )
 from .coordinator import NativeReplayCamCoordinator
 
-_ENTITY_SCHEMA = {vol.Required(ATTR_ENTITY_ID): cv.comp_entity_ids}
+_ENTITY_SCHEMA = {
+    vol.Required(ATTR_ENTITY_ID): cv.comp_entity_ids,
+    vol.Optional(ATTR_CHANNEL): vol.All(cv.positive_int, vol.Range(min=1, max=64)),
+}
 
 _SERVICE_SCHEMAS: dict[str, vol.Schema] = {
     SERVICE_SNAPSHOT: vol.Schema(
@@ -61,30 +65,36 @@ _SERVICE_SCHEMAS: dict[str, vol.Schema] = {
 }
 
 
-def _resolve_coordinator(
+def _resolve_target(
     hass: HomeAssistant, call: ServiceCall
-) -> NativeReplayCamCoordinator:
-    """Resolve the coordinator for the entity referenced by a service call."""
+) -> tuple[NativeReplayCamCoordinator, int]:
+    """Resolve the coordinator and channel for the entity in a service call."""
     entity_id = call.data[ATTR_ENTITY_ID]
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
-    if entry is None or entry.domain != DOMAIN:
-        raise HomeAssistantError(f"{entity_id} is not a NativeReplayCam entity")
+    if entry is None:
+        raise HomeAssistantError(f"{entity_id} is not a known entity")
 
     coordinator = hass.data.get(DOMAIN, {}).get(entry.config_entry_id)
     if coordinator is None:
         raise HomeAssistantError("NativeReplayCam is not set up for this entity")
-    return coordinator
+
+    channel = call.data.get(ATTR_CHANNEL)
+    if channel is None:
+        state = hass.states.get(entity_id)
+        channel = state.attributes.get(ATTR_CHANNEL, 1) if state else 1
+    return coordinator, int(channel)
 
 
 async def _handle_snapshot(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
-    coordinator = _resolve_coordinator(hass, call)
-    image = await coordinator.async_get_snapshot()
+    coordinator, channel = _resolve_target(hass, call)
+    image = await coordinator.async_get_snapshot(channel)
     if not image:
         raise HomeAssistantError("Could not capture a snapshot")
 
     file_path = call.data.get("file_path") or (
-        Path(coordinator.recording_dir) / f"snapshot_{coordinator.host}.jpg"
+        Path(coordinator.recording_dir)
+        / f"snapshot_{coordinator.host}_ch{channel}.jpg"
         if coordinator.recording_dir
         else None
     )
@@ -98,26 +108,26 @@ async def _handle_snapshot(hass: HomeAssistant, call: ServiceCall) -> dict[str, 
 
 
 async def _handle_ptz(hass: HomeAssistant, call: ServiceCall) -> None:
-    coordinator = _resolve_coordinator(hass, call)
+    coordinator, channel = _resolve_target(hass, call)
     await coordinator.async_ptz(
-        call.data[ATTR_DIRECTION], call.data.get(ATTR_DISTANCE, 0.5)
+        call.data[ATTR_DIRECTION], call.data.get(ATTR_DISTANCE, 0.5), channel
     )
 
 
 async def _handle_start_talk(hass: HomeAssistant, call: ServiceCall) -> None:
-    coordinator = _resolve_coordinator(hass, call)
-    await coordinator.async_start_talk()
+    coordinator, channel = _resolve_target(hass, call)
+    await coordinator.async_start_talk(channel)
 
 
 async def _handle_stop_talk(hass: HomeAssistant, call: ServiceCall) -> None:
-    coordinator = _resolve_coordinator(hass, call)
-    await coordinator.async_stop_talk()
+    coordinator, channel = _resolve_target(hass, call)
+    await coordinator.async_stop_talk(channel)
 
 
 async def _handle_start_replay(
     hass: HomeAssistant, call: ServiceCall
 ) -> dict[str, Any]:
-    coordinator = _resolve_coordinator(hass, call)
+    coordinator, _ = _resolve_target(hass, call)
     from .onvif.replay import time_window
 
     start_time: datetime | None = call.data.get(ATTR_START_TIME)
@@ -140,7 +150,7 @@ async def _handle_start_replay(
 
 
 async def _handle_stop_replay(hass: HomeAssistant, call: ServiceCall) -> None:
-    coordinator = _resolve_coordinator(hass, call)
+    coordinator, _ = _resolve_target(hass, call)
     coordinator._recording_state = False  # noqa: SLF001
 
 

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "添加摄像机或门铃",
-        "description": "使用 ONVIF 凭据连接。品牌私有协议（海康、大华）会自动识别。",
+        "description": "使用 ONVIF 凭据连接。品牌私有协议（海康、大华、TP-Link）会自动识别。",
         "data": {
           "host": "主机 / IP 地址",
           "port": "端口",
@@ -14,6 +14,13 @@
         },
         "data_description": {
           "channel": "设备上的摄像机通道，通常为 1"
+        }
+      },
+      "channels": {
+        "title": "选择通道",
+        "description": "在此录像机上检测到多个通道。请选择要接入的通道。",
+        "data": {
+          "channels": "通道"
         }
       }
     },
@@ -57,6 +64,9 @@
   "entity": {
     "camera": {
       "name": "摄像机"
+    },
+    "camera_channel": {
+      "name": "摄像机 {channel}"
     },
     "replay_source_select": {
       "name": "回放来源",

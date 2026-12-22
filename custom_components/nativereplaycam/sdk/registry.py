@@ -63,9 +63,13 @@ def create_adapter(
     """Create an adapter instance for the resolved brand."""
     resolved = resolve_brand(brand, manufacturer, model)
     adapter_cls = get_adapter_class(resolved)
-    return adapter_cls(host, port, username, password, channel, session)
+    return adapter_cls(
+        host, port, username, password, channel, session, manufacturer, model
+    )
 
 
 # Import adapters so that ``register_adapter`` decorators run.
 from .dahua import DahuaAdapter  # noqa: E402,F401
 from .hikvision import HikvisionAdapter  # noqa: E402,F401
+from .onvif import OnvifAdapter  # noqa: E402,F401
+from .tplink import TplinkAdapter  # noqa: E402,F401

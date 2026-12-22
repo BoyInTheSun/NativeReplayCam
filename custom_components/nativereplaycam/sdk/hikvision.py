@@ -12,6 +12,7 @@ ISAPI reference:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from ..const import BRAND_HIKVISION, STREAM_PROFILE_MAIN, STREAM_PROFILE_SUB
@@ -40,6 +41,32 @@ class HikvisionAdapter(BrandAdapter):
 
     def get_snapshot_url(self) -> str:
         return f"{self._http_base()}/ISAPI/Streaming/channels/{self.channel}/picture"
+
+    # -- Device / channel discovery (ISAPI) --------------------------------
+
+    async def get_device_type(self) -> str:
+        """Return the ISAPI ``deviceType`` (e.g. NVR, IPCamera)."""
+        url = f"{self._http_base()}/ISAPI/System/deviceInfo"
+        response = await self._request("GET", url)
+        return self._parse_device_type(await response.text())
+
+    async def get_channel_count(self) -> int | None:
+        """Return the number of channels exposed by the recorder."""
+        url = f"{self._http_base()}/ISAPI/System/deviceInfo"
+        response = await self._request("GET", url)
+        return self._parse_channel_number(await response.text())
+
+    @staticmethod
+    def _parse_device_type(xml_text: str) -> str:
+        """Parse ``<deviceType>`` out of an ISAPI deviceInfo response."""
+        match = re.search(r"<deviceType>([^<]+)</deviceType>", xml_text or "")
+        return match.group(1).strip() if match else ""
+
+    @staticmethod
+    def _parse_channel_number(xml_text: str) -> int | None:
+        """Parse ``<channelNumber>`` out of an ISAPI deviceInfo response."""
+        match = re.search(r"<channelNumber>(\d+)</channelNumber>", xml_text or "")
+        return int(match.group(1)) if match else None
 
     async def start_talk(self) -> None:
         url = (
@@ -115,8 +142,6 @@ class HikvisionAdapter(BrandAdapter):
         an XML library at import time. Real deployments with authenticated
         playback should extend this to map ``trackID`` values.
         """
-        import re
-
         recordings: list[Recording] = []
         for match in re.finditer(
             r"<startTime>([^<]+)</startTime>.*?<endTime>([^<]+)</endTime>",

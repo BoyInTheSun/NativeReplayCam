@@ -16,7 +16,7 @@ def test_defaults_are_sane() -> None:
 
 
 def test_brand_and_replay_source_constants() -> None:
-    assert set(const.BRANDS) == {"auto", "onvif", "hikvision", "dahua"}
+    assert set(const.BRANDS) == {"auto", "onvif", "hikvision", "dahua", "tplink"}
     assert set(const.REPLAY_SOURCES) == {"auto", "onvif", "local"}
 
 

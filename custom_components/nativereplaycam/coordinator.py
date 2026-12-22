@@ -17,6 +17,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import (
     CONF_BRAND,
     CONF_CHANNEL,
+    CONF_CHANNEL_COUNT,
+    CONF_CHANNELS,
+    CONF_DEVICE_TYPE,
     CONF_ENABLE_WEBRTC,
     CONF_GO2RTC_URL,
     CONF_HOST,
@@ -27,6 +30,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_STREAM_PROFILE,
     CONF_USERNAME,
+    DEFAULT_CHANNEL,
     DEFAULT_GO2RTC_URL,
     DEFAULT_REPLAY_SOURCE,
     DEFAULT_SCAN_INTERVAL,
@@ -61,7 +65,12 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.port: int = data[CONF_PORT]
         self.username: str = data[CONF_USERNAME]
         self.password: str = data[CONF_PASSWORD]
-        self.channel: int = data.get(CONF_CHANNEL, 1)
+
+        raw_channels = data.get(CONF_CHANNELS) or [data.get(CONF_CHANNEL, DEFAULT_CHANNEL)]
+        self.channels: list[int] = sorted({int(channel) for channel in raw_channels})
+        self.channel: int = self.channels[0]
+        self.channel_count: int = data.get(CONF_CHANNEL_COUNT) or len(self.channels)
+        self.device_type: str = data.get(CONF_DEVICE_TYPE, "")
 
         self.go2rtc_url: str = options.get(CONF_GO2RTC_URL, DEFAULT_GO2RTC_URL)
         self.stream_profile: str = options.get(
@@ -82,18 +91,9 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         session = async_get_clientsession(hass)
         self.onvif = OnvifClient(self.host, self.port, self.username, self.password)
-        self.adapter: BrandAdapter = create_adapter(
-            brand,
-            self.host,
-            self.port,
-            self.username,
-            self.password,
-            self.channel,
-            self.manufacturer,
-            self.model,
-            session,
-        )
         self.webrtc = Go2RtcClient(self.go2rtc_url, session)
+        self._session = session
+        self._adapters: dict[int, BrandAdapter] = {}
         self._replay_sources: dict[str, ReplaySource] = {}
 
         scan_seconds = options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
@@ -133,7 +133,8 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Release runtime resources when the entry is unloaded."""
         if self.enable_webrtc:
             with contextlib.suppress(Exception):
-                await self.webrtc.remove_stream(self.webrtc_stream_name)
+                for channel in self.channels:
+                    await self.webrtc.remove_stream(self.webrtc_stream_name(channel))
 
     # -- Entity facing helpers --------------------------------------------
 
@@ -154,42 +155,67 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the device info for registry registration."""
         return self._device_info
 
-    @property
-    def webrtc_stream_name(self) -> str:
-        """Return the go2rtc stream name for this device."""
-        return Go2RtcClient.sanitize_name(f"nativereplaycam_{self.host}")
+    def adapter_for(self, channel: int) -> BrandAdapter:
+        """Return (and cache) the brand adapter for a channel."""
+        if channel not in self._adapters:
+            self._adapters[channel] = create_adapter(
+                self.brand,
+                self.host,
+                self.port,
+                self.username,
+                self.password,
+                channel,
+                self.manufacturer,
+                self.model,
+                self._session,
+            )
+        return self._adapters[channel]
 
-    async def async_get_stream_source(self) -> str | None:
+    @property
+    def adapter(self) -> BrandAdapter:
+        """Return the adapter for the first configured channel."""
+        return self.adapter_for(self.channels[0])
+
+    def webrtc_stream_name(self, channel: int | None = None) -> str:
+        """Return the go2rtc stream name for a channel of this device."""
+        name = f"nativereplaycam_{self.host}"
+        if channel is not None and len(self.channels) > 1:
+            name = f"{name}_ch{channel}"
+        return Go2RtcClient.sanitize_name(name)
+
+    async def async_get_stream_source(self, channel: int = 1) -> str | None:
         """Return the RTSP URL used for live view (HLS/WebRTC source)."""
+        adapter = self.adapter_for(channel)
         try:
-            uri = self.adapter.get_stream_url(self.stream_profile)
+            uri = adapter.get_stream_url(self.stream_profile)
         except NotImplementedError:
             uri = None
 
         if uri is None:
-            uri = await self.onvif.async_get_stream_uri()
+            uri = await self.onvif.async_get_stream_uri(channel=channel)
 
         if self.enable_webrtc and uri:
-            await self.webrtc.add_stream(self.webrtc_stream_name, uri)
+            await self.webrtc.add_stream(self.webrtc_stream_name(channel), uri)
         return uri
 
-    async def async_get_snapshot(self) -> bytes | None:
+    async def async_get_snapshot(self, channel: int = 1) -> bytes | None:
         """Fetch a JPEG snapshot from the device."""
+        adapter = self.adapter_for(channel)
         try:
-            return await self.adapter.get_snapshot()
+            return await adapter.get_snapshot()
         except (NotImplementedError, BrandAdapterError):
-            snapshot_url = await self.onvif.async_get_snapshot_uri()
-            response = await self.adapter._request(  # noqa: SLF001
+            snapshot_url = await self.onvif.async_get_snapshot_uri(channel=channel)
+            response = await adapter._request(  # noqa: SLF001
                 "GET", snapshot_url, auth=False
             )
             return await response.read()
 
-    async def async_start_talk(self) -> None:
-        await self.adapter.start_talk()
+    async def async_start_talk(self, channel: int = 1) -> None:
+        await self.adapter_for(channel).start_talk()
         self._talking = True
 
-    async def async_stop_talk(self) -> None:
-        await self.adapter.stop_talk()
+    async def async_stop_talk(self, channel: int = 1) -> None:
+        await self.adapter_for(channel).stop_talk()
         self._talking = False
 
     @property
@@ -233,17 +259,17 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if self.enable_webrtc:
             await self.webrtc.add_stream(
-                f"{self.webrtc_stream_name}_replay", url
+                f"{self.webrtc_stream_name()}_replay", url
             )
         return url
 
     # -- PTZ ---------------------------------------------------------------
 
     async def async_ptz(
-        self, direction: str, distance: float
+        self, direction: str, distance: float, channel: int = 1
     ) -> None:
         """Perform a short PTZ nudge in a direction."""
-        profile = None
+        profile = await self.onvif.async_get_profile_token(channel)
         velocity = self._ptz_velocity(direction, distance)
         await self.onvif.async_ptz_continuous_move(profile, velocity)
         await asyncio.sleep(0.3)

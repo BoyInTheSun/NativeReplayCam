@@ -91,18 +91,25 @@ class OnvifClient:
             )
         return result
 
+    async def async_get_profile_token(self, channel: int = 1) -> str:
+        """Return the media profile token for a 1-based channel number."""
+        profiles = await self.async_get_profiles()
+        if not profiles:
+            raise OnvifError("The device exposes no media profiles")
+        index = max(channel, 1) - 1
+        if index >= len(profiles):
+            raise OnvifError(f"Channel {channel} has no media profile")
+        return profiles[index].token
+
     async def async_get_stream_uri(
-        self, profile_token: str | None = None
+        self, profile_token: str | None = None, channel: int | None = None
     ) -> str:
-        """Return an RTSP URI for the given (or first) media profile."""
+        """Return an RTSP URI for the given profile token or channel."""
         await self._ensure_connected()
         media = await self._camera.create_media_service()
 
         if profile_token is None:
-            profiles = await self.async_get_profiles()
-            if not profiles:
-                raise OnvifError("The device exposes no media profiles")
-            profile_token = profiles[0].token
+            profile_token = await self.async_get_profile_token(channel or 1)
 
         stream = await media.GetStreamUri(
             {"StreamSetup": _STREAM_SETUP, "ProfileToken": profile_token}
@@ -113,17 +120,14 @@ class OnvifClient:
         return uri
 
     async def async_get_snapshot_uri(
-        self, profile_token: str | None = None
+        self, profile_token: str | None = None, channel: int | None = None
     ) -> str:
         """Return a URI that serves a JPEG snapshot."""
         await self._ensure_connected()
         media = await self._camera.create_media_service()
 
         if profile_token is None:
-            profiles = await self.async_get_profiles()
-            if not profiles:
-                raise OnvifError("The device exposes no media profiles")
-            profile_token = profiles[0].token
+            profile_token = await self.async_get_profile_token(channel or 1)
 
         snapshot = await media.GetSnapshotUri({"ProfileToken": profile_token})
         uri = getattr(snapshot, "Uri", None)
