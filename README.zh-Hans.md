@@ -18,7 +18,7 @@ NativeReplayCam 是一个 Home Assistant 自定义集成（兼容 HACS），用�
 | 通用 ONVIF（多品牌） | 自动 | RTSP | — | ONVIF Replay |
 | 海康威视 / 萤石（含 NVR） | 自动 | ISAPI RTSP | ISAPI TwoWayAudio | ISAPI ContentMgmt |
 | 大华 / Amcrest / 乐橙（含 NVR） | 自动 | HTTP CGI RTSP | WebRTC 回传通道 | recordFinder CGI |
-| TP-Link Tapo / Kasa | 自动 | RTSP | — | ONVIF Replay |
+| TP-Link Tapo / Kasa / TL-IPC | 自动 | RTSP | MULTITRANS / streamd | ONVIF Replay |
 
 品牌适配器采用插件式设计：参见 `custom_components/nativereplaycam/sdk/`。
 
@@ -30,15 +30,19 @@ NativeReplayCam 是一个 Home Assistant 自定义集成（兼容 HACS），用�
 `stop_talk`）支持可选的 `channel` 字段；未指定时，默认作用于所选摄像机实体
 对应的通道。
 
-> TP-Link Tapo 摄像机需先在 Tapo App 中创建**摄像机账号**（Tapo App → 摄像机
-> 设置 → 高级设置 → 摄像机账号）后才能使用 RTSP。快照回退到 ONVIF；暂不支持
-> 双向对讲。
+> TP-Link Tapo / TL-IPC 摄像机需先在 Tapo App 中创建**摄像机账号**（Tapo App →
+> 摄像机设置 → 高级设置 → 摄像机账号）后才能使用 RTSP。快照回退到 ONVIF。双向
+> 对讲使用厂商私有协议：`MULTITRANS`（554 端口，较新固件）与 `streamd`
+> （8800 端口，较老固件，如 TL-IPC43AN）。
 
 ## 架构
 
 ```
 custom_components/nativereplaycam/
 ├── __init__.py        入口与生命周期
+├── api.py             供自定义卡片调用的 WebSocket API
+├── frontend.py        托管自定义卡片 JS
+├── frontend/          nativereplaycam-card.js（Lovelace 卡片）
 ├── config_flow.py     UI 配置流程 + 选项流程
 ├── coordinator.py     运行时中枢（ONVIF + 品牌 SDK + go2rtc + 回放）
 ├── camera.py          摄像机实体（RTSP/HLS + WebRTC offer/answer）
@@ -87,6 +91,37 @@ custom_components/nativereplaycam/
 - `camera.<device>_camera` — 直播（HLS 或 WebRTC）、快照。
 - `select.<device>_replay_source` — 选择回放录像的读取来源。
 
+## Lovelace 卡片
+
+集成自带一张自定义卡片（`nativereplaycam-card`），含**直播**与**回放**两个板块：
+
+- 直播：多路串流画面网格（WebRTC，HLS 兜底）、每路「按住对讲」按钮，以及可选的
+  `switch` / `button` 实体（开关灯、开锁等）；
+- 回放：选择摄像机与时间段，在时间轴上浏览录像片段，支持倍速播放（go2rtc HLS）。
+
+启用方式：添加一个模块资源（类型选 *JavaScript 模块*）：
+
+```
+/nativereplaycam/nativereplaycam-card.js
+```
+
+然后在仪表盘卡片选择器里搜 *NativeReplayCam* 添加，用**可视化编辑器**配置即可，
+无需手写 YAML。等价的 YAML 如下：
+
+```yaml
+type: custom:nativereplaycam-card
+entities:
+  - camera.front_door
+  - camera.back_door
+switches:
+  - light.porch
+buttons:
+  - button.unlock
+```
+
+`switches`、`buttons` 可选。Chrome/Edge 回放需要 `hls.js`，默认从 jsDelivr 加载；
+离线环境可用 `hls_js_url` 指向自建副本。
+
 ## 服务
 
 | 服务 | 说明 |
@@ -107,6 +142,9 @@ pip install -r requirements_dev.txt
 ruff check .                # 代码检查
 pytest                      # 单元测试
 ```
+
+本地调试工具（协议交叉校验脚本与真机对讲试音工具）和开发者指南见
+[`dev/README.md`](dev/README.md)。
 
 ## 许可证
 

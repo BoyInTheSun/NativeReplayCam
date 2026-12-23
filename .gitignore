@@ -12,7 +12,8 @@ venv/
 htmlcov/
 
 # Editors
-.vscode/
+.vscode/*
+!.vscode/tasks.json
 .idea/
 *.swp
 

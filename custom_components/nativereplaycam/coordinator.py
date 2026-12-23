@@ -131,6 +131,9 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_close(self) -> None:
         """Release runtime resources when the entry is unloaded."""
+        with contextlib.suppress(Exception):
+            for adapter in self._adapters.values():
+                await adapter.stop_talk()
         if self.enable_webrtc:
             with contextlib.suppress(Exception):
                 for channel in self.channels:
@@ -183,6 +186,14 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name = f"{name}_ch{channel}"
         return Go2RtcClient.sanitize_name(name)
 
+    def replay_stream_name(self) -> str:
+        """Return the go2rtc stream name used for recording playback."""
+        return f"{self.webrtc_stream_name()}_replay"
+
+    def replay_hls_url(self) -> str:
+        """Return the go2rtc HLS URL for the active playback stream."""
+        return f"{self.go2rtc_url}/api/stream.m3u8?src={self.replay_stream_name()}"
+
     async def async_get_stream_source(self, channel: int = 1) -> str | None:
         """Return the RTSP URL used for live view (HLS/WebRTC source)."""
         adapter = self.adapter_for(channel)
@@ -217,6 +228,10 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_stop_talk(self, channel: int = 1) -> None:
         await self.adapter_for(channel).stop_talk()
         self._talking = False
+
+    async def async_send_talk_audio(self, frame: bytes, channel: int = 1) -> None:
+        """Stream one 20 ms (160 byte) A-law frame to the camera speaker."""
+        await self.adapter_for(channel).send_talk_audio(frame)
 
     @property
     def talking(self) -> bool:
@@ -258,9 +273,7 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             url = await self._get_replay_source().get_playback_url(recording)
 
         if self.enable_webrtc:
-            await self.webrtc.add_stream(
-                f"{self.webrtc_stream_name()}_replay", url
-            )
+            await self.webrtc.add_stream(self.replay_stream_name(), url)
         return url
 
     # -- PTZ ---------------------------------------------------------------

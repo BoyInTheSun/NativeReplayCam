@@ -18,7 +18,7 @@ connects **multi-brand cameras and doorbells** and provides:
 | ONVIF generic (many brands) | automatic | RTSP | — | ONVIF Replay |
 | Hikvision / EZVIZ (incl. NVR) | automatic | ISAPI RTSP | ISAPI TwoWayAudio | ISAPI ContentMgmt |
 | Dahua / Amcrest / Imou (incl. NVR) | automatic | HTTP CGI RTSP | WebRTC backchannel | recordFinder CGI |
-| TP-Link Tapo / Kasa | automatic | RTSP | — | ONVIF Replay |
+| TP-Link Tapo / Kasa / TL-IPC | automatic | RTSP | MULTITRANS / streamd | ONVIF Replay |
 
 Brand adapters are pluggable: see `custom_components/nativereplaycam/sdk/`.
 
@@ -30,15 +30,20 @@ creates one `camera` entity per channel (e.g. `camera.channel_3`). Per-channel
 services (`snapshot`, `ptz`, `start_talk`, `stop_talk`) accept an optional
 `channel` field and otherwise follow the channel of the selected camera entity.
 
-> TP-Link Tapo cameras expose RTSP only after a **Camera Account** has been
-> created in the Tapo app (Tapo app → camera settings → Advanced → Camera
-> Account). Snapshots fall back to ONVIF; two-way audio is not supported.
+> TP-Link Tapo and TL-IPC cameras expose RTSP only after a **Camera Account** has
+> been created in the Tapo app (Tapo app → camera settings → Advanced → Camera
+> Account). Snapshots fall back to ONVIF. Two-way audio uses the vendor
+> talk-back protocols: `MULTITRANS` (port 554, newer firmware) and `streamd`
+> (port 8800, older firmware such as the TL-IPC43AN).
 
 ## Architecture
 
 ```
 custom_components/nativereplaycam/
 ├── __init__.py        entry point & lifecycle
+├── api.py             WebSocket API for the custom card
+├── frontend.py        serves the custom card JS
+├── frontend/          nativereplaycam-card.js (Lovelace card)
 ├── config_flow.py     UI setup + options flow
 ├── coordinator.py     runtime hub (ONVIF + brand SDK + go2rtc + replay)
 ├── camera.py          camera entity (RTSP/HLS + WebRTC offer/answer)
@@ -88,6 +93,41 @@ and restart Home Assistant.
 - `camera.<device>_camera` — live view (HLS or WebRTC), snapshot.
 - `select.<device>_replay_source` — choose where replays are read from.
 
+## Lovelace card
+
+A custom card ships with the integration (`nativereplaycam-card`) combining a
+**live** tab and a **playback** tab:
+
+- live: a grid of stream tiles (WebRTC, HLS fallback), a push-to-talk button per
+  camera, plus optional `switch` / `button` entities (lights, unlock, …);
+- playback: pick a camera and a time window, browse recording segments on a
+  timeline and play them with speed control (go2rtc HLS).
+
+To enable it, add a module resource pointing at the card (type *JavaScript module*):
+
+```
+/nativereplaycam/nativereplaycam-card.js
+```
+
+Then add the card from the dashboard card picker (search *NativeReplayCam*) and
+configure it with the visual editor — no manual YAML required. The equivalent
+YAML is:
+
+```yaml
+type: custom:nativereplaycam-card
+entities:
+  - camera.front_door
+  - camera.back_door
+switches:
+  - light.porch
+buttons:
+  - button.unlock
+```
+
+`switches` and `buttons` are optional. Chrome/Edge need `hls.js` for playback;
+by default it is loaded from jsDelivr. Override with `hls_js_url` (a self-hosted
+copy) for fully offline setups.
+
 ## Services
 
 | Service | Description |
@@ -108,6 +148,9 @@ pip install -r requirements_dev.txt
 ruff check .                # lint
 pytest                      # unit tests
 ```
+
+See [`dev/README.md`](dev/README.md) for the local debugging tools (protocol
+cross-check scripts and a live talk-back probe) and the developer guide.
 
 ## License
 

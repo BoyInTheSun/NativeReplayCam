@@ -28,6 +28,11 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up the integration. YAML configuration is not supported."""
+    from .api import async_setup_api
+    from .frontend import async_register_frontend
+
+    async_register_frontend(hass)
+    await async_setup_api(hass)
     return True
 
 

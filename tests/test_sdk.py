@@ -32,6 +32,8 @@ def test_detect_tplink_manufacturer() -> None:
     assert detect_brand("TP-Link") == BRAND_TPLINK
     assert detect_brand("TP-LINK Systems Inc.", "Tapo C100") == BRAND_TPLINK
     assert detect_brand("TP-Link", "Kasa KC410S") == BRAND_TPLINK
+    assert detect_brand("TP-LINK Technologies", "TL-IPC43AN-4") == BRAND_TPLINK
+    assert detect_brand("", "TL-IPC43AN") == BRAND_TPLINK
 
 
 def test_detect_unknown_falls_back_to_onvif() -> None:
@@ -109,6 +111,14 @@ def test_tplink_kasa_stream_urls() -> None:
     )
     assert adapter.get_stream_url("main").endswith("/video1")
     assert adapter.get_stream_url("sub").endswith("/video2")
+
+
+def test_tplink_tl_ipc_stream_urls() -> None:
+    adapter = TplinkAdapter(
+        "192.168.1.22", 80, "admin", "pass", channel=1, model="TL-IPC43AN"
+    )
+    assert adapter.get_stream_url("main").endswith("192.168.1.22:554/stream1")
+    assert adapter.get_stream_url("sub").endswith("192.168.1.22:554/stream2")
 
 
 def test_hikvision_nvr_device_type_and_channel_count() -> None:

@@ -1,0 +1,32 @@
+{
+  "name": "NativeReplayCam Dev",
+  "image": "ghcr.io/home-assistant/devcontainer:stable",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [8123],
+  "mounts": [
+    "source=${localWorkspaceFolder}/config,target=/config,type=bind"
+  ],
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "charliermarsh.ruff",
+        "ms-python.vscode-pylance",
+        "redhat.vscode-yaml",
+        "ms-python.python"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/.local/ha-venv/bin/python",
+        "python.terminal.activateEnvInCurrentTerminal": true,
+        "python.analysis.typeCheckingMode": "basic",
+        "editor.formatOnSave": true,
+        "files.trimTrailingWhitespace": true,
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff"
+        }
+      }
+    }
+  }
+}
