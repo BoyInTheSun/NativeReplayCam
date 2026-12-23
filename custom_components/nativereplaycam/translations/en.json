@@ -63,17 +63,21 @@
   },
   "entity": {
     "camera": {
-      "name": "Camera"
+      "camera": {
+        "name": "Camera"
+      },
+      "camera_channel": {
+        "name": "Camera {channel}"
+      }
     },
-    "camera_channel": {
-      "name": "Camera {channel}"
-    },
-    "replay_source_select": {
-      "name": "Replay source",
-      "state": {
-        "auto": "Auto",
-        "onvif": "On-camera storage",
-        "local": "Local files"
+    "select": {
+      "replay_source_select": {
+        "name": "Replay source",
+        "state": {
+          "auto": "Auto",
+          "onvif": "On-camera storage",
+          "local": "Local files"
+        }
       }
     }
   }

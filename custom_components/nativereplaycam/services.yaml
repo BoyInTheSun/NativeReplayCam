@@ -28,10 +28,6 @@ snapshot:
       example: /config/www/snapshot.jpg
       selector:
         text:
-  response:
-    file_path:
-      description: Absolute path the snapshot was written to.
-      example: /config/www/snapshot.jpg
 
 ptz:
   name: Move camera
@@ -153,13 +149,6 @@ start_replay:
       required: false
       selector:
         datetime:
-  response:
-    playback_url:
-      description: URL that plays back the found recording.
-      example: rtsp://192.168.1.10:554/Streaming/tracks/101
-    recording_count:
-      description: Number of recordings found.
-      example: 3
 
 stop_replay:
   name: Stop recording playback

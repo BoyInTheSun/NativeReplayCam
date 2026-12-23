@@ -63,17 +63,21 @@
   },
   "entity": {
     "camera": {
-      "name": "摄像机"
+      "camera": {
+        "name": "摄像机"
+      },
+      "camera_channel": {
+        "name": "摄像机 {channel}"
+      }
     },
-    "camera_channel": {
-      "name": "摄像机 {channel}"
-    },
-    "replay_source_select": {
-      "name": "回放来源",
-      "state": {
-        "auto": "自动",
-        "onvif": "摄像机存储",
-        "local": "本地文件"
+    "select": {
+      "replay_source_select": {
+        "name": "回放来源",
+        "state": {
+          "auto": "自动",
+          "onvif": "摄像机存储",
+          "local": "本地文件"
+        }
       }
     }
   }
