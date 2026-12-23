@@ -5,12 +5,12 @@
   "config_flow": true,
   "dependencies": ["ffmpeg"],
   "documentation": "https://github.com/BoyInTheSun/NativeReplayCam",
-  "issue_tracker": "https://github.com/BoyInTheSun/NativeReplayCam/issues",
   "integration_type": "device",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/BoyInTheSun/NativeReplayCam/issues",
   "loggers": ["zeep", "wsdiscovery"],
   "requirements": [
-    "onvif-zeep-async==4.3.0",
+    "onvif-zeep-async>=4.3.0",
     "zeep[async]==4.2.1"
   ],
   "version": "0.1.0"
