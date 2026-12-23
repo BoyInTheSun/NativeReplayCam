@@ -11,6 +11,9 @@ connects **multi-brand cameras and doorbells** and provides:
 - **Recording playback** — replay recordings from the device's own storage
   (ONVIF Replay / brand API) or from local files / an NVR export directory
 
+> ⚠️ **Warning**: most of this project's code is AI-generated and has not been
+> thoroughly tested. Availability is not guaranteed — use with caution.
+
 ## Supported devices
 
 | Brand | Detection | Live view | Two-way audio | Playback |
@@ -21,6 +24,15 @@ connects **multi-brand cameras and doorbells** and provides:
 | TP-Link Tapo / Kasa / TL-IPC | automatic | RTSP | MULTITRANS / streamd | ONVIF Replay |
 
 Brand adapters are pluggable: see `custom_components/nativereplaycam/sdk/`.
+
+### Tested devices
+
+These devices were verified against real hardware; empty means no real-device
+testing has been done yet.
+
+| Brand | Model | Features |
+|-------|-------|----------|
+
 
 ### Recorders and multi-channel devices
 

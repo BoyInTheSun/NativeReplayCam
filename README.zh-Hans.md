@@ -11,6 +11,8 @@ NativeReplayCam 是一个 Home Assistant 自定义集成（兼容 HACS），用�
 - **录像回放** — 回放设备自身存储中的录像（ONVIF Replay / 品牌私有接口），
   或回放本地文件 / NVR 导出目录中的录像
 
+> ⚠️ **警告**：此项目代码大部分由 AI 生成，未作充分测试，不保证可用性，请谨慎使用。
+
 ## 支持的设备
 
 | 品牌 | 识别方式 | 直播 | 双向音频 | 回放 |
@@ -21,6 +23,14 @@ NativeReplayCam 是一个 Home Assistant 自定义集成（兼容 HACS），用�
 | TP-Link Tapo / Kasa / TL-IPC | 自动 | RTSP | MULTITRANS / streamd | ONVIF Replay |
 
 品牌适配器采用插件式设计：参见 `custom_components/nativereplaycam/sdk/`。
+
+### 已测试设备
+
+以下设备经实际测试确认可用；空白表示尚未进行真机测试。
+
+| 品牌 | 型号 | 功能 |
+|------|------|------|
+
 
 ### 录像机与多通道设备
 
