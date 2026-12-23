@@ -5,6 +5,7 @@
   "config_flow": true,
   "dependencies": ["ffmpeg"],
   "documentation": "https://github.com/BoyInTheSun/NativeReplayCam",
+  "issue_tracker": "https://github.com/BoyInTheSun/NativeReplayCam/issues",
   "integration_type": "device",
   "iot_class": "local_poll",
   "loggers": ["zeep", "wsdiscovery"],
