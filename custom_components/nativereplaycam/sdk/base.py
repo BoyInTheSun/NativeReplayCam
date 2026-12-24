@@ -81,7 +81,7 @@ class BrandAdapter(ABC):
 
     # -- Device / channel discovery ----------------------------------------
 
-    def get_device_type(self) -> str:
+    async def get_device_type(self) -> str:
         """Return the raw device type reported by the device (NVR, IPC, ...)."""
         return ""
 

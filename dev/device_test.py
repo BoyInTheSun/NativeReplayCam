@@ -91,7 +91,6 @@ from custom_components.nativereplaycam.const import (  # noqa: E402
     STREAM_PROFILE_SUB,
 )
 from custom_components.nativereplaycam.onvif.client import (  # noqa: E402
-    OnvifAuthError,
     OnvifClient,
 )
 from custom_components.nativereplaycam.onvif.replay import (  # noqa: E402
@@ -212,26 +211,24 @@ async def http_get(
 # Checks
 # ---------------------------------------------------------------------------
 async def check_values(
-    results, onvif: OnvifClient, adapter: BrandAdapter
+    results, onvif: OnvifClient, adapter: BrandAdapter, info, onvif_connected: bool
 ) -> None:
-    """ONVIF device info, brand device type and channel count."""
-    info = None
-    try:
-        info = await onvif.async_connect()
-    except OnvifAuthError as exc:
-        emit(results, "ONVIF device info", "fail", f"authentication failed: {exc}")
-        return
-    except Exception as exc:  # noqa: BLE001
-        emit(results, "ONVIF device info", "fail", str(exc))
-        return
-
-    emit(
-        results,
-        "ONVIF device info",
-        "pass",
-        f"manufacturer={info.manufacturer or '-'} model={info.model or '-'} "
-        f"firmware={info.firmware_version or '-'} serial={info.serial_number or '-'}",
-    )
+    """ONVIF device info (fallback), brand device type and channel count."""
+    if not onvif_connected:
+        emit(
+            results,
+            "ONVIF device info",
+            "warn",
+            "onvif fallback unavailable (device may not expose ONVIF)",
+        )
+    else:
+        emit(
+            results,
+            "ONVIF device info",
+            "pass",
+            f"manufacturer={info.manufacturer or '-'} model={info.model or '-'} "
+            f"firmware={info.firmware_version or '-'} serial={info.serial_number or '-'}",
+        )
 
     if not AIOHTTP_AVAILABLE:
         emit(results, "brand device type", "skip", "aiohttp not installed")
@@ -256,7 +253,7 @@ async def check_values(
 
 
 async def check_live(
-    results, onvif: OnvifClient, adapter: BrandAdapter, args
+    results, onvif: OnvifClient, adapter: BrandAdapter, args, onvif_connected: bool
 ) -> None:
     """Build the RTSP stream URL and probe the RTSP port."""
     profile = args.profile
@@ -265,11 +262,19 @@ async def check_live(
         uri = adapter.get_stream_url(profile)
 
     if uri is None:
-        # Generic ONVIF adapter defers to the ONVIF media service.
+        # Only the generic ONVIF adapter defers to the ONVIF media service.
+        if not onvif_connected:
+            emit(
+                results,
+                "stream URL",
+                "warn",
+                "adapter needs ONVIF, but the ONVIF fallback is unavailable",
+            )
+            return
         try:
             uri = await onvif.async_get_stream_uri(channel=args.channel)
         except Exception as exc:  # noqa: BLE001
-            emit(results, "stream URL", "fail", str(exc))
+            emit(results, "stream URL", "warn", f"ONVIF stream URI failed: {exc}")
             return
         emit(results, "stream URL", "pass", f"{uri} (via ONVIF)")
     else:
@@ -289,7 +294,7 @@ async def check_live(
 
 
 async def check_snapshot(
-    results, onvif: OnvifClient, adapter: BrandAdapter, args
+    results, onvif: OnvifClient, adapter: BrandAdapter, args, onvif_connected: bool
 ) -> None:
     """Capture a JPEG through the brand HTTP endpoint or ONVIF."""
     url = None
@@ -297,10 +302,18 @@ async def check_snapshot(
         url = adapter.get_snapshot_url()
 
     if url is None:
+        if not onvif_connected:
+            emit(
+                results,
+                "snapshot URL",
+                "warn",
+                "adapter needs ONVIF, but the ONVIF fallback is unavailable",
+            )
+            return
         try:
             url = await onvif.async_get_snapshot_uri(channel=args.channel)
         except Exception as exc:  # noqa: BLE001
-            emit(results, "snapshot", "fail", str(exc))
+            emit(results, "snapshot URL", "warn", f"ONVIF snapshot URI failed: {exc}")
             return
 
     emit(results, "snapshot URL", "pass", url)
@@ -323,7 +336,7 @@ async def check_snapshot(
 
 
 async def check_replay(
-    results, onvif: OnvifClient, adapter: BrandAdapter, args
+    results, onvif: OnvifClient, adapter: BrandAdapter, args, onvif_connected: bool
 ) -> None:
     """Search recordings for the past 24h and build a playback URL."""
     end = datetime.datetime.now(datetime.UTC)
@@ -335,6 +348,14 @@ async def check_replay(
 
     if recordings is None:
         # Fall back to the ONVIF Replay service (RecordingSummary based).
+        if not onvif_connected:
+            emit(
+                results,
+                "recording search",
+                "warn",
+                "adapter needs ONVIF, but the ONVIF fallback is unavailable",
+            )
+            return
         try:
             summaries = await onvif.async_get_recording_summary()
             recordings = []
@@ -352,7 +373,7 @@ async def check_replay(
                     )
                 )
         except Exception as exc:  # noqa: BLE001
-            emit(results, "recording search", "fail", str(exc))
+            emit(results, "recording search", "warn", f"ONVIF recording summary failed: {exc}")
             return
 
     if not recordings:
@@ -411,18 +432,27 @@ async def check_audio(
 
 
 async def check_buttons(
-    results, onvif: OnvifClient, args
+    results, onvif: OnvifClient, args, onvif_connected: bool
 ) -> None:
-    """PTZ nudge as a sample "button" input (requires an ONVIF PTZ service)."""
+    """PTZ nudge as a sample "button" input (optional, requires ONVIF PTZ)."""
     direction = args.ptz_direction
     if direction == "none":
         emit(results, "PTZ nudge", "skip", "disabled (--ptz-direction none)")
         return
 
+    if not onvif_connected:
+        emit(
+            results,
+            "PTZ nudge",
+            "warn",
+            "ONVIF fallback unavailable, cannot test PTZ",
+        )
+        return
+
     try:
         profile = await onvif.async_get_profile_token(args.channel)
     except Exception as exc:  # noqa: BLE001
-        emit(results, "PTZ profile", "fail", str(exc))
+        emit(results, "PTZ nudge", "warn", f"no PTZ profile: {exc}")
         return
 
     velocities = {
@@ -440,7 +470,7 @@ async def check_buttons(
         await asyncio.sleep(0.4)
         await onvif.async_ptz_stop(profile)
     except Exception as exc:  # noqa: BLE001
-        emit(results, "PTZ nudge", "fail", f"{direction}: {exc}")
+        emit(results, "PTZ nudge", "warn", f"{direction}: {exc}")
         return
     emit(results, "PTZ nudge", "pass", f"profile={profile}, direction={direction}")
 
@@ -475,77 +505,90 @@ async def run(args: argparse.Namespace) -> int:
         if AIOHTTP_AVAILABLE and args.session
         else None
     )
-    onvif = OnvifClient(args.host, args.port, args.username, args.password)
+    try:
+        onvif = OnvifClient(args.host, args.port, args.username, args.password)
 
-    # Resolve the brand from ONVIF info, falling back to the CLI value.
-    manufacturer, model = "", ""
-    info = None
-    with contextlib.suppress(Exception):
-        info = await onvif.async_connect()
-    if info is not None:
-        manufacturer, model = info.manufacturer or "", info.model or ""
+        # ONVIF is a fallback: connect once for auto-detection, but never treat
+        # a failed connection as fatal — brand protocols (RTSP, talk) still work
+        # without it.
+        info = None
+        try:
+            info = await onvif.async_connect()
+        except Exception:  # noqa: BLE001
+            info = None
+        onvif_connected = info is not None
 
-    detected = detect_brand(manufacturer, model)
-    chosen = args.brand if args.brand != BRAND_AUTO else detected
-    adapter = create_adapter(
-        chosen,
-        args.host,
-        args.port,
-        args.username,
-        args.password,
-        args.channel,
-        manufacturer,
-        model,
-        session,
-    )
+        manufacturer = info.manufacturer if info else ""
+        model = info.model if info else ""
+        detected = detect_brand(manufacturer, model)
+        chosen = args.brand if args.brand != BRAND_AUTO else detected
+        adapter = create_adapter(
+            chosen,
+            args.host,
+            args.port,
+            args.username,
+            args.password,
+            args.channel,
+            manufacturer,
+            model,
+            session,
+        )
 
-    print("\n[brand detection]")
-    emit(
-        results,
-        "detected brand",
-        "pass",
-        f"{detected} (manufacturer={manufacturer or '-'} model={model or '-'})",
-    )
-    emit(results, "active adapter", "pass", type(adapter).__name__)
+        print("\n[brand detection]")
+        if not onvif_connected:
+            detail = (
+                f"ONVIF unavailable, using --brand '{chosen}'"
+                if args.brand != BRAND_AUTO
+                else "ONVIF unavailable, cannot auto-detect; use --brand to force a brand"
+            )
+            emit(results, "detected brand", "warn", detail)
+        else:
+            emit(
+                results,
+                "detected brand",
+                "pass",
+                f"{detected} (manufacturer={manufacturer or '-'} model={model or '-'})",
+            )
+        emit(results, "active adapter", "pass", type(adapter).__name__)
 
-    print("\n[values]")
-    if "values" in args.skip:
-        emit(results, "values", "skip", "disabled via --skip")
-    else:
-        await check_values(results, onvif, adapter)
+        print("\n[values]")
+        if "values" in args.skip:
+            emit(results, "values", "skip", "disabled via --skip")
+        else:
+            await check_values(results, onvif, adapter, info, onvif_connected)
 
-    print("\n[live stream]")
-    if "live" in args.skip:
-        emit(results, "live stream", "skip", "disabled via --skip")
-    else:
-        await check_live(results, onvif, adapter, args)
+        print("\n[live stream]")
+        if "live" in args.skip:
+            emit(results, "live stream", "skip", "disabled via --skip")
+        else:
+            await check_live(results, onvif, adapter, args, onvif_connected)
 
-    print("\n[snapshot]")
-    if "snapshot" in args.skip:
-        emit(results, "snapshot", "skip", "disabled via --skip")
-    else:
-        await check_snapshot(results, onvif, adapter, args)
+        print("\n[snapshot]")
+        if "snapshot" in args.skip:
+            emit(results, "snapshot", "skip", "disabled via --skip")
+        else:
+            await check_snapshot(results, onvif, adapter, args, onvif_connected)
 
-    print("\n[replay]")
-    if "replay" in args.skip:
-        emit(results, "replay", "skip", "disabled via --skip")
-    else:
-        await check_replay(results, onvif, adapter, args)
+        print("\n[replay]")
+        if "replay" in args.skip:
+            emit(results, "replay", "skip", "disabled via --skip")
+        else:
+            await check_replay(results, onvif, adapter, args, onvif_connected)
 
-    print("\n[audio push]")
-    if "audio" in args.skip:
-        emit(results, "audio push", "skip", "disabled via --skip")
-    else:
-        await check_audio(results, adapter, args)
+        print("\n[audio push]")
+        if "audio" in args.skip:
+            emit(results, "audio push", "skip", "disabled via --skip")
+        else:
+            await check_audio(results, adapter, args)
 
-    print("\n[buttons]")
-    if "ptz" in args.skip:
-        emit(results, "PTZ", "skip", "disabled via --skip")
-    else:
-        await check_buttons(results, onvif, args)
-
-    if session is not None:
-        await session.close()
+        print("\n[buttons]")
+        if "ptz" in args.skip:
+            emit(results, "PTZ", "skip", "disabled via --skip")
+        else:
+            await check_buttons(results, onvif, args, onvif_connected)
+    finally:
+        if session is not None:
+            await session.close()
 
     counts = {"pass": 0, "fail": 0, "skip": 0, "warn": 0}
     for status, _ in results:

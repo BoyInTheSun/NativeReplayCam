@@ -7,6 +7,7 @@ libraries being installed.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -57,6 +58,7 @@ class OnvifClient:
 
     async def async_connect(self) -> DeviceInfo:
         """Connect to the device and return its identifying information."""
+        camera = None
         try:
             camera = await self._create_camera()
             await camera.update_xaddrs()
@@ -71,8 +73,10 @@ class OnvifClient:
                 serial_number=getattr(info, "SerialNumber", None),
             )
         except OnvifError:
+            await self._close_camera(camera)
             raise
         except Exception as exc:  # noqa: BLE001 - normalize library errors
+            await self._close_camera(camera)
             _LOGGER.debug("ONVIF connection failed for %s: %s", self.host, exc)
             raise OnvifConnectionError(f"Could not connect to {self.host}") from exc
 
@@ -192,6 +196,19 @@ class OnvifClient:
             }
             for item in items
         ]
+
+    async def close(self) -> None:
+        """Close the underlying ONVIF camera transports."""
+        camera, self._camera = self._camera, None
+        await self._close_camera(camera)
+
+    @staticmethod
+    async def _close_camera(camera: Any) -> None:
+        """Close an ``ONVIFCamera``, releasing its aiohttp transports."""
+        if camera is None:
+            return
+        with contextlib.suppress(Exception):
+            await camera.close()
 
     async def _ensure_connected(self) -> None:
         if self._camera is None:

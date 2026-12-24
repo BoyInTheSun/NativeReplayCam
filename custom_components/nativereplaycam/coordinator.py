@@ -134,6 +134,8 @@ class NativeReplayCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         with contextlib.suppress(Exception):
             for adapter in self._adapters.values():
                 await adapter.stop_talk()
+        with contextlib.suppress(Exception):
+            await self.onvif.close()
         if self.enable_webrtc:
             with contextlib.suppress(Exception):
                 for channel in self.channels:
