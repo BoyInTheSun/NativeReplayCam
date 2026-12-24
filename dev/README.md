@@ -1,81 +1,128 @@
 # NativeReplayCam — 开发文档 / Developer guide
 
-本目录（`dev/`）存放**本地调试工具**，不属于集成运行时的一部分，也不会被打包进
-HACS。日常开发流程如下。
-
-## 快速开始：VS Code Dev Container（推荐，Windows + 中文路径）
-
-不用在 Windows 上装 Python / Home Assistant，直接用官方镜像在容器里跑整套环境：
-
-1. 安装 [VS Code](https://code.visualstudio.com/)、[Docker Desktop](https://www.docker.com/products/docker-desktop/) 和 VS Code 的 **Dev Containers** 扩展。
-2. 用 VS Code 打开本仓库，右下角弹窗选 **Reopen in Container**（或 `F1` → *Dev Containers: Reopen in Container*）。
-3. 首次构建需几分钟（下载镜像 + `uv pip install homeassistant`）。完成后：
-   - `F1` → **Tasks: Run Task** → **Run Home Assistant**，浏览器打开 <http://localhost:8123> 完成初始化；
-   - 需要 WebRTC 直播 / 对讲回传时，再跑任务 **Run go2rtc**。
-4. 在 HA 的「设置 → 设备与服务」里添加 NativeReplayCam（主机填摄像机的内网 IP，不是 localhost）。
-
-说明：
-- 仓库的 `config/` 被挂载为容器的 `/config`（已在 `.gitignore` 中，不会提交）；
-  HA 的数据库、`.storage`、日志都写在这里，`configuration.yaml` 首次启动时自动生成。
-- 容器内已装好 ruff / pytest：用任务 **Pytest** / **Ruff check**，或直接终端
-  `python -m pytest -q`。
-- 摄像机设备仍在你的局域网里，容器默认桥接网络即可通过内网 IP 访问。
-
-## 1. 准备环境（本地 venv 方式，可选）
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate        # Windows；Linux/macOS 用 source .venv/bin/activate
-pip install -r requirements_dev.txt
-```
-
-`requirements_dev.txt` 只包含 `pytest` 与 `ruff`。单元测试不依赖 Home Assistant，
-也不依赖 `onvif-zeep-async`（这些在 `onvif/` 客户端中惰性导入）。
-
-## 2. 代码检查与测试
-
-```bash
-ruff check .                  # 代码检查
-pytest                        # 单元测试
-```
-
-单跑某个文件或某条用例：
-
-```bash
-pytest tests/test_tplink_talk.py -q
-pytest tests/test_sdk.py::test_tplink_tapo_stream_urls -q
-```
-
-## 3. 目录结构
+本目录（`dev/`）存放**本地调试与真机测试工具**，不属于集成运行时的一部分，也不会
+被打包进 HACS。
 
 ```text
 dev/
 ├── README.md                  本文件
-├── verify_tplink_talk.js      TypeScript 参考实现（来自 homebridge-camera-ffmpeg）
-├── verify_tplink_talk.py      Python 移植的交叉校验脚本
-└── tplink_talk_probe.py       真机调试工具（连接摄像机、推流试音）
+├── device_test.py             综合连接测试（直连内网设备，分品牌/功能测试）
+├── verify_tplink_talk.js      TP-Link 对讲协议 TypeScript 参考实现
+└── verify_tplink_talk.py      TP-Link 对讲协议 Python 移植交叉校验
 ```
 
-## 4. TP-Link 双向对讲协议
+## 1. 准备环境
 
-TP-Link 摄像机没有 ONVIF 音频回传通道，而是用两套私有协议做对讲（均承载
-G.711 A-law / PCMA 音频）：
+```bash
+python -m venv .venv
+.venv\Scripts\activate        # Windows；Linux/macOS 用 source .venv/bin/activate
+pip install -r requirements_dev.txt          # pytest + ruff（跑单测/代码检查）
+pip install aiohttp onvif-zeep-async         # 真机测试所需（见下文）
+```
 
-| 协议 | 端口 | 固件 | 说明 |
-|------|------|------|------|
-| MULTITRANS | 554 | 较新（Tapo） | RTSP 风格握手，随后在通道 1 上交错发送 RTP 载荷类型 8 |
-| streamd | 8800 | 较老（如 TL-IPC43AN） | Digest 签名的 HTTP multipart 流，每 20 ms 帧打成 MPEG-TS |
+- `requirements_dev.txt` 只含 `pytest` 与 `ruff`，单测与 lint 不依赖 Home Assistant。
+- 真机测试工具 `device_test.py` 会自动降级：缺 `aiohttp` 时品牌 HTTP 检查跳过，
+  缺 `onvif-zeep-async` 时数值读取/快照/回放/PTZ 跳过，并在启动时打印提示。
 
-协议字节参考自
-[homebridge-camera-ffmpeg](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg)
-的 `src/talkback/tplink.ts`（MULTITRANS / streamd）、`src/talkback/mpegts.ts`
-（MPEG-TS 封装）与 `src/talkback/rtp.ts`（RTP / 交错帧）。实现位于
-`custom_components/nativereplaycam/sdk/tplink_talk.py`。
+## 2. 真机连接测试（device_test.py）
 
-## 5. 交叉校验协议字节
+`device_test.py` 直连内网设备，**不依赖 Home Assistant**。主机 / 用户名 / 密码通过
+命令行提供；省略 `--password` 时会交互式询问。按能力分块测试并输出
+`[OK] / [FAIL] / [SKIP] / [WARN]` 结果与汇总。
+
+| 测试块 | 内容 |
+|--------|------|
+| brand detection | 根据 ONVIF 制造商/型号识别品牌，输出适配器 |
+| values | ONVIF 设备信息（制造商/型号/固件/序列号）、品牌设备类型、通道数 |
+| live stream | RTSP 流地址构造 + RTSP 端口/握手探测 |
+| snapshot | 快照 URL + HTTP 下载（字节数） |
+| replay | 过去 24 小时录像搜索 + 回放 URL |
+| audio push | 开启对讲 → 推 A-law 帧（静音或提示音）→ 关闭 |
+| buttons | PTZ 转动/停止（作为按钮输入的示例） |
+
+### 基本用法
+
+```bash
+python dev/device_test.py --host 192.168.1.20 --username admin --password pass
+python dev/device_test.py --host 192.168.1.20 -u admin            # 交互询问密码
+python dev/device_test.py --host 192.168.1.20 -u admin -p pass --brand tplink
+```
+
+### 常用选项
+
+```bash
+--brand auto|onvif|hikvision|dahua|tplink   # 强制品牌（默认自动识别）
+--channel 1                                # 摄像机通道
+--profile main|sub                         # 码流类型
+--rtsp-port 554                            # RTSP 探测端口
+--talk-seconds 2                           # 音频推送时长（秒）
+--talk-tone                                # 推送提示音（默认静音，避免吵人）
+--talk-frequency 440                       # 提示音频率 Hz
+--ptz-direction up|down|left|right|zoom_in|zoom_out|none   # PTZ 方向（none=跳过）
+--skip values,live,snapshot,replay,audio,ptz   # 跳过指定测试块
+--timeout 8                                # 网络超时（秒）
+--no-session                               # 不建 aiohttp 会话（跳过品牌 HTTP 检查）
+```
+
+### 示例输出
+
+```
+================================================================
+NativeReplayCam device connection test
+host=192.168.1.20:80  brand=auto  channel=1  profile=main
+deps: aiohttp=yes  onvif-zeep-async=yes
+================================================================
+
+[brand detection]
+  [OK]   detected brand  tplink (manufacturer=TP-LINK ... model=TL-IPC43AN)
+  [OK]   active adapter  TplinkAdapter
+
+[values]
+  [OK]   ONVIF device info  manufacturer=TP-LINK ... model=TL-IPC43AN ...
+  [OK]   brand device type  IPC
+  [OK]   channel count      1
+
+[live stream]
+  [OK]   stream URL         rtsp://admin:pass@192.168.1.20:554/stream1
+  [OK]   RTSP probe :554    RTSP/1.0 200 OK
+
+[snapshot]
+  [OK]   snapshot URL       ...
+  [OK]   snapshot download  HTTP 200, 45321 bytes, image/jpeg
+
+[replay]
+  [WARN] recording search   no recordings in the last 24 h
+
+[audio push]
+  [OK]   start talk         talk session opened
+  [OK]   push audio frames  100 x 20 ms silence
+  [OK]   stop talk          talk session closed
+
+[buttons]
+  [OK]   PTZ nudge          profile=..., direction=up
+
+================================================================
+summary: 11 passed / 1 warned / 0 failed / 0 skipped
+================================================================
+```
+
+> 注意：部分型号（尤其电池机）首次对讲会话可能只唤醒扬声器而不出声，需连续两次
+> 会话；个别固件收到异常报文后可能锁死到断电。先加 `--talk-seconds 1` 小剂量试，
+> 必要时再加大。
+
+## 3. 代码检查与单元测试
+
+```bash
+ruff check .                  # 代码检查
+pytest                        # 单元测试
+pytest tests/test_tplink_talk.py -q
+pytest tests/test_sdk.py::test_tplink_tapo_stream_urls -q
+```
+
+## 4. TP-Link 对讲协议交叉校验
 
 `verify_tplink_talk.js` 是 TypeScript 参考实现的逐行复刻，`verify_tplink_talk.py`
-用相同输入调用 Python 移植。二者应输出**完全一致**的 JSON：
+用相同输入调用 Python 移植，二者应输出**完全一致**的 JSON：
 
 ```bash
 node dev/verify_tplink_talk.js > /tmp/js.json
@@ -85,34 +132,12 @@ diff /tmp/js.json /tmp/py.json   # 无差异即通过
 
 > 需要 Node.js（≥ 18）。Windows 下请把 `/tmp/...` 换成临时目录路径。
 
-## 6. 真机调试（对讲试音）
+协议字节参考自
+[homebridge-camera-ffmpeg](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg)
+的 `src/talkback/`；实现位于
+[`custom_components/nativereplaycam/sdk/tplink_talk.py`](../custom_components/nativereplaycam/sdk/tplink_talk.py)。
 
-`tplink_talk_probe.py` 直接连摄像机推流，用于验证协议在真实硬件上的表现：
-
-```bash
-# 先干跑，只做封装、不连网（安全，不会误触发摄像机）
-python dev/tplink_talk_probe.py --host 192.168.1.20 --username admin --password pass --dry-run
-
-# 连接摄像机，自动选择 MULTITRANS(554) / streamd(8800)，推 440 Hz 提示音 5 秒
-python dev/tplink_talk_probe.py --host 192.168.1.20 --username admin --password pass --duration 5
-
-# 强制指定协议端口
-python dev/tplink_talk_probe.py --host 192.168.1.20 --username admin --password pass --port 8800
-```
-
-注意：部分型号（尤其是电池机）首次对讲会话可能只唤醒扬声器而不出声，需要连续两次
-会话；个别固件发送非法报文后可能锁死到断电。调试前建议先用 `--dry-run`。
-
-## 7. 常见开发任务
-
-- **新增品牌**：在 `sdk/` 新建适配器（继承 `sdk.base.BrandAdapter`），用
-  `@register_adapter` 注册，并实现 `can_handle` 与所需的媒体/对讲/回放方法。
-- **新增服务**：在 `const.py` 增加服务名，在 `services.py` 加处理器与 schema，
-  并在 `services.yaml` 与 `strings.json`/`translations/` 补描述。
-- **修改 RTSP/快照 URL**：直接改对应品牌适配器的 `get_stream_url` /
-  `get_snapshot_url`，并同步更新 `tests/test_sdk.py`。
-
-## 8. 前端卡片（`nativereplaycam-card`）
+## 5. 前端卡片（`nativereplaycam-card`）
 
 自定义 Lovelace 卡片位于
 [`custom_components/nativereplaycam/frontend/nativereplaycam-card.js`](../custom_components/nativereplaycam/frontend/nativereplaycam-card.js)，
@@ -126,23 +151,22 @@ python dev/tplink_talk_probe.py --host 192.168.1.20 --username admin --password 
 | `nativereplaycam/replay_play` | 注册回放流到 go2rtc 并返回 HLS 地址 |
 
 静态资源由 [`frontend.py`](../custom_components/nativereplaycam/frontend.py) 挂载到
-`/nativereplaycam/`，在 `async_setup` 时注册。使用前需在 Lovelace 添加模块资源
-`/nativereplaycam/nativereplaycam-card.js`。
-
-卡片自带**可视化配置编辑器**（`getConfigElement()`，零依赖），在仪表盘卡片选择器里
-添加后可直接用表单配置标题、摄像机列表、开关/按钮实体与 `hls_js_url`，编辑时通过
-标准 `config-changed` 事件回传，无需手写 YAML。
-
-本地调试卡片（无需真机）：
+`/nativereplaycam/`。卡片自带**可视化配置编辑器**（`getConfigElement()`），在仪表盘
+卡片选择器里搜索 *NativeReplayCam* 添加即可，无需手写 YAML。
 
 ```bash
-# 语法检查
+# 卡片语法检查
 node --check custom_components/nativereplaycam/frontend/nativereplaycam-card.js
 ```
 
-改完卡片后在浏览器刷新仪表盘即可（按 `Ctrl+Shift+R` 强刷，避免缓存）。真机联调时
-把卡片加到仪表盘：直播页看画面/按住对讲，回放页搜索时间段并点时间轴片段播放。
+后端 WebSocket 命令的纯函数（`recording_to_dict` / `recording_from_dict` /
+`decode_pcm_base64`）在 `tests/test_api.py` 中有单测，改命令时同步更新。
 
-> 后端 WebSocket 命令的纯函数（`recording_to_dict` / `recording_from_dict` /
-> `decode_pcm_base64`）在 `tests/test_api.py` 中有单测，改命令时同步更新。
+## 6. 常见开发任务
 
+- **新增品牌**：在 `sdk/` 新建适配器（继承 `sdk.base.BrandAdapter`），用
+  `@register_adapter` 注册，并实现 `can_handle` 与所需的媒体/对讲/回放方法。
+- **新增服务**：在 `const.py` 增加服务名，在 `services.py` 加处理器与 schema，
+  并在 `services.yaml` 与 `strings.json`/`translations/` 补描述。
+- **修改 RTSP/快照 URL**：直接改对应品牌适配器的 `get_stream_url` /
+  `get_snapshot_url`，并同步更新 `tests/test_sdk.py` 与 `device_test.py` 的预期。

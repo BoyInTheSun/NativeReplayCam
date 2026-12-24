@@ -161,8 +161,9 @@ ruff check .                # lint
 pytest                      # unit tests
 ```
 
-See [`dev/README.md`](dev/README.md) for the local debugging tools (protocol
-cross-check scripts and a live talk-back probe) and the developer guide.
+See [`dev/README.md`](dev/README.md) for the local debugging tools (a direct
+on-network device connection tester and protocol cross-check scripts) and the
+developer guide.
 
 ## License
 
