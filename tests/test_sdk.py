@@ -1,5 +1,6 @@
 """Tests for brand detection and adapter URL building."""
 
+import asyncio
 from datetime import UTC, datetime
 
 from custom_components.nativereplaycam.const import (
@@ -15,6 +16,7 @@ from custom_components.nativereplaycam.sdk import (
     detect_brand,
     resolve_brand,
 )
+from custom_components.nativereplaycam.sdk import registry as sdk_registry
 from custom_components.nativereplaycam.sdk.dahua import DahuaAdapter
 from custom_components.nativereplaycam.sdk.hikvision import HikvisionAdapter
 from custom_components.nativereplaycam.sdk.onvif import OnvifAdapter
@@ -109,6 +111,48 @@ def test_hikvision_replay_url_includes_time_window() -> None:
     assert adapter.get_replay_url(recording) == (
         "rtsp://admin:pass@192.168.1.10:554/Streaming/tracks/101"
         "?starttime=20260101T080000Z&endtime=20260101T090000Z"
+    )
+
+
+def test_detect_brand_by_port(monkeypatch) -> None:
+    async def hikvision_only(host: str, port: int, timeout: float) -> bool:
+        return port == 8000
+
+    monkeypatch.setattr(sdk_registry, "_port_open", hikvision_only)
+    assert asyncio.run(sdk_registry.detect_brand_by_port("192.168.1.10")) == BRAND_HIKVISION
+
+    async def dahua_only(host: str, port: int, timeout: float) -> bool:
+        return port == 37777
+
+    monkeypatch.setattr(sdk_registry, "_port_open", dahua_only)
+    assert asyncio.run(sdk_registry.detect_brand_by_port("192.168.1.10")) == BRAND_DAHUA
+
+    async def none_open(host: str, port: int, timeout: float) -> bool:
+        return False
+
+    monkeypatch.setattr(sdk_registry, "_port_open", none_open)
+    assert asyncio.run(sdk_registry.detect_brand_by_port("192.168.1.10")) == BRAND_ONVIF
+
+
+def test_hikvision_digest_authorization() -> None:
+    # RFC 2617 example: the response hash matches the known vector.
+    header = HikvisionAdapter._digest_authorization(
+        "Mufasa",
+        "Circle Of Life",
+        {
+            "realm": "testrealm@host.com",
+            "nonce": "dcd98b7102dd2f0e8b11d0f600bfb0c093",
+            "qop": "auth",
+        },
+        "GET",
+        "http://host/dir/index.html",
+        cnonce="0a4f113b",
+    )
+    assert header == (
+        'Digest username="Mufasa", realm="testrealm@host.com", '
+        'nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093", uri="/dir/index.html", '
+        'qop=auth, nc=00000001, cnonce="0a4f113b", '
+        'response="6629fae49393a05397450978507c4ef1"'
     )
 
 

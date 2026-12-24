@@ -14,19 +14,21 @@ The wire bytes mirror those the cameras were tested with (see the
 ``homebridge-camera-ffmpeg`` talkback implementation), so they are kept
 byte-exact rather than "fixed" to match the standards.
 
-This module is self-contained (only asyncio + stdlib) so it can be unit tested
-without Home Assistant or aiohttp.
+This module has no Home Assistant or aiohttp dependency (only asyncio, stdlib
+and the shared :mod:`.http_digest` helpers) so it can be unit tested in
+isolation.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import random
 import re
 import uuid
 from typing import Any
+
+from .http_digest import digest_response, format_digest, parse_challenges
 
 # 20 ms of 8 kHz mono audio = 160 A-law samples.
 PCMA_FRAME_SIZE = 160
@@ -65,11 +67,6 @@ class TplinkTalkError(Exception):
 # -- Digest auth helpers ---------------------------------------------------
 
 
-def md5(text: str) -> str:
-    """Return the lowercase hex MD5 digest of ``text`` (UTF-8)."""
-    return hashlib.md5(text.encode("utf-8")).hexdigest()
-
-
 def obscured_password(password: str) -> str:
     """The password as older TP-Link firmware takes it for Digest.
 
@@ -83,60 +80,6 @@ def obscured_password(password: str) -> str:
         char = ord(password[index]) if index < len(password) else 187
         obscured.append(_OBSCURE_ALPHABET[(key ^ char) % len(_OBSCURE_ALPHABET)])
     return "".join(obscured)
-
-
-def parse_challenges(value: str) -> list[dict[str, Any]]:
-    """Parse ``WWW-Authenticate`` values into scheme + lowercase params."""
-    challenges: list[dict[str, Any]] = []
-    for part in re.split(r",\s*(?=(?:basic|digest)\s)", value, flags=re.IGNORECASE):
-        trimmed = part.strip()
-        match = re.match(r"^([\w-]+)", trimmed)
-        if not match:
-            continue
-        params: dict[str, str] = {}
-        for param in re.finditer(
-            r'([\w-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^,\s]*))',
-            trimmed[match.end() :],
-        ):
-            name = param.group(1).lower()
-            raw = param.group(2) if param.group(2) is not None else param.group(3)
-            params[name] = re.sub(r"\\(.)", r"\1", raw)
-        challenges.append({"scheme": match.group(1).lower(), "params": params})
-    return challenges
-
-
-def digest_response(
-    username: str,
-    password: str,
-    realm: str,
-    nonce: str,
-    method: str,
-    uri: str,
-    qop: dict[str, str] | None = None,
-) -> str:
-    """The RFC 2617 MD5 digest response hash.
-
-    ``qop``, when given, maps ``nc`` and ``cnonce`` and enables ``qop=auth``.
-    """
-    ha1 = md5(f"{username}:{realm}:{password}")
-    ha2 = md5(f"{method}:{uri}")
-    if qop:
-        return md5(
-            f"{ha1}:{nonce}:{qop['nc']}:{qop['cnonce']}:auth:{ha2}"
-        )
-    return md5(f"{ha1}:{nonce}:{ha2}")
-
-
-def _quote(value: str) -> str:
-    return f'"{value.replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))}"'
-
-
-def format_digest(fields: list[tuple[str, str, bool]]) -> str:
-    """``Digest name="value", ...``; fields with ``bare`` go without quotes."""
-    parts: list[str] = []
-    for name, value, bare in fields:
-        parts.append(f"{name}={value if bare else _quote(value)}")
-    return f"Digest {', '.join(parts)}"
 
 
 # -- MPEG-TS helpers -------------------------------------------------------

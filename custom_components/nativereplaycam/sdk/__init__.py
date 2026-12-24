@@ -10,6 +10,7 @@ from .base import AuthError, BrandAdapter, BrandAdapterError, TalkError
 from .registry import (
     create_adapter,
     detect_brand,
+    detect_brand_by_port,
     get_adapter_class,
     register_adapter,
     resolve_brand,
@@ -22,6 +23,7 @@ __all__ = [
     "TalkError",
     "create_adapter",
     "detect_brand",
+    "detect_brand_by_port",
     "get_adapter_class",
     "register_adapter",
     "resolve_brand",

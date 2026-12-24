@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from typing import TYPE_CHECKING
 
-from ..const import BRAND_AUTO, BRAND_ONVIF
+from ..const import BRAND_AUTO, BRAND_DAHUA, BRAND_HIKVISION, BRAND_ONVIF
 from .base import BrandAdapter
 
 if TYPE_CHECKING:
@@ -47,6 +49,39 @@ def resolve_brand(brand: str, manufacturer: str = "", model: str = "") -> str:
     if brand and brand != BRAND_AUTO:
         return brand
     return detect_brand(manufacturer, model)
+
+
+# SDK ports probed when ONVIF gives no manufacturer hint.
+_PORT_BRANDS: tuple[tuple[str, int], ...] = (
+    (BRAND_HIKVISION, 8000),
+    (BRAND_DAHUA, 37777),
+)
+
+
+async def _port_open(host: str, port: int, timeout: float) -> bool:
+    """Return True when a TCP connection to ``host:port`` can be opened."""
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port), timeout
+        )
+    except (TimeoutError, OSError):
+        return False
+    writer.close()
+    with contextlib.suppress(Exception):
+        await writer.wait_closed()
+    return True
+
+
+async def detect_brand_by_port(host: str, timeout: float = 2.0) -> str:
+    """Detect a brand by probing its SDK port (8000=Hikvision, 37777=Dahua).
+
+    Used as a fallback when ONVIF cannot be reached or reports no recognisable
+    manufacturer. Ports can be reassigned, so treat the result as a hint.
+    """
+    for brand, port in _PORT_BRANDS:
+        if await _port_open(host, port, timeout):
+            return brand
+    return BRAND_ONVIF
 
 
 def create_adapter(

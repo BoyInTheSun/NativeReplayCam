@@ -87,6 +87,7 @@ sys.modules["homeassistant.helpers.config_validation"] = _cv_mod
 
 from custom_components.nativereplaycam.const import (  # noqa: E402
     BRAND_AUTO,
+    BRAND_ONVIF,
     STREAM_PROFILE_MAIN,
     STREAM_PROFILE_SUB,
 )
@@ -99,6 +100,7 @@ from custom_components.nativereplaycam.onvif.replay import (  # noqa: E402
 from custom_components.nativereplaycam.sdk import (  # noqa: E402
     create_adapter,
     detect_brand,
+    detect_brand_by_port,
 )
 from custom_components.nativereplaycam.sdk.base import (  # noqa: E402
     BrandAdapter,
@@ -183,9 +185,11 @@ async def http_get(
 ) -> tuple[int, int, str] | None:
     """HTTP GET with basic auth; returns (status, byte_count, content_type)."""
     if aiohttp is not None:
-        auth = aiohttp.BasicAuth(username, password)
+        auth_header = aiohttp.encode_basic_auth(username, password)
         async with aiohttp.ClientSession() as session, session.get(
-            url, auth=auth, timeout=aiohttp.ClientTimeout(total=timeout)
+            url,
+            headers={"Authorization": auth_header},
+            timeout=aiohttp.ClientTimeout(total=timeout),
         ) as response:
             body = await response.read()
             return response.status, len(body), response.content_type
@@ -296,25 +300,41 @@ async def check_live(
 async def check_snapshot(
     results, onvif: OnvifClient, adapter: BrandAdapter, args, onvif_connected: bool
 ) -> None:
-    """Capture a JPEG through the brand HTTP endpoint or ONVIF."""
-    url = None
-    with contextlib.suppress(NotImplementedError):
-        url = adapter.get_snapshot_url()
+    """Capture a JPEG through the brand endpoint (correct auth) or ONVIF."""
+    # Prefer the adapter's own snapshot, which uses the right auth scheme
+    # (Digest for Hikvision ISAPI, Basic for Dahua CGI).
+    try:
+        image = await adapter.get_snapshot()
+    except NotImplementedError:
+        image = None
+    except BrandAdapterError as exc:
+        if "No aiohttp session" in str(exc):
+            emit(results, "snapshot", "skip", str(exc))
+            return
+        emit(results, "snapshot", "fail", str(exc))
+        return
+    except Exception as exc:  # noqa: BLE001
+        emit(results, "snapshot", "fail", str(exc))
+        return
 
-    if url is None:
-        if not onvif_connected:
-            emit(
-                results,
-                "snapshot URL",
-                "warn",
-                "adapter needs ONVIF, but the ONVIF fallback is unavailable",
-            )
-            return
-        try:
-            url = await onvif.async_get_snapshot_uri(channel=args.channel)
-        except Exception as exc:  # noqa: BLE001
-            emit(results, "snapshot URL", "warn", f"ONVIF snapshot URI failed: {exc}")
-            return
+    if image is not None:
+        emit(results, "snapshot", "pass", f"{len(image)} bytes JPEG")
+        return
+
+    # No brand snapshot endpoint: fall back to the ONVIF snapshot URI.
+    if not onvif_connected:
+        emit(
+            results,
+            "snapshot URL",
+            "warn",
+            "adapter needs ONVIF, but the ONVIF fallback is unavailable",
+        )
+        return
+    try:
+        url = await onvif.async_get_snapshot_uri(channel=args.channel)
+    except Exception as exc:  # noqa: BLE001
+        emit(results, "snapshot URL", "warn", f"ONVIF snapshot URI failed: {exc}")
+        return
 
     emit(results, "snapshot URL", "pass", url)
     try:
@@ -521,6 +541,10 @@ async def run(args: argparse.Namespace) -> int:
         manufacturer = info.manufacturer if info else ""
         model = info.model if info else ""
         detected = detect_brand(manufacturer, model)
+        via_port = False
+        if detected == BRAND_ONVIF and not onvif_connected:
+            detected = await detect_brand_by_port(args.host)
+            via_port = detected != BRAND_ONVIF
         chosen = args.brand if args.brand != BRAND_AUTO else detected
         adapter = create_adapter(
             chosen,
@@ -535,19 +559,22 @@ async def run(args: argparse.Namespace) -> int:
         )
 
         print("\n[brand detection]")
-        if not onvif_connected:
-            detail = (
-                f"ONVIF unavailable, using --brand '{chosen}'"
-                if args.brand != BRAND_AUTO
-                else "ONVIF unavailable, cannot auto-detect; use --brand to force a brand"
+        if args.brand != BRAND_AUTO:
+            emit(results, "detected brand", "pass", f"forced --brand '{chosen}'")
+        elif detected != BRAND_ONVIF:
+            source = (
+                "SDK port fingerprint"
+                if via_port
+                else f"manufacturer={manufacturer or '-'} model={model or '-'}"
             )
-            emit(results, "detected brand", "warn", detail)
+            emit(results, "detected brand", "pass", f"{detected} ({source})")
         else:
             emit(
                 results,
                 "detected brand",
-                "pass",
-                f"{detected} (manufacturer={manufacturer or '-'} model={model or '-'})",
+                "warn",
+                "ONVIF unavailable and no port fingerprint matched; "
+                "use --brand to force a brand",
             )
         emit(results, "active adapter", "pass", type(adapter).__name__)
 

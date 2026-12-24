@@ -20,6 +20,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    BRAND_ONVIF,
     CONF_CHANNEL,
     CONF_CHANNELS,
     CONF_ENABLE_WEBRTC,
@@ -41,8 +42,18 @@ from .const import (
     DOMAIN,
     REPLAY_SOURCES,
 )
-from .onvif.client import OnvifAuthError, OnvifClient, OnvifConnectionError
-from .sdk import BrandAdapterError, create_adapter, detect_brand
+from .onvif.client import (
+    OnvifAuthError,
+    OnvifClient,
+    OnvifConnectionError,
+    OnvifError,
+)
+from .sdk import (
+    BrandAdapterError,
+    create_adapter,
+    detect_brand,
+    detect_brand_by_port,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,10 +72,12 @@ _DATA_SCHEMA = vol.Schema(
 
 
 async def validate_input(hass: Any, user_input: dict[str, Any]) -> dict[str, Any]:
-    """Validate user input by connecting to the ONVIF device.
+    """Validate user input by connecting to the device.
 
     Returns identifying information used for the title, unique id, brand
-    auto-detection and multi-channel (NVR) discovery.
+    auto-detection and multi-channel (NVR) discovery. ONVIF is tried first;
+    when it cannot be reached the brand is guessed from its SDK port so that
+    devices without ONVIF (or with ONVIF disabled) can still be added.
     """
     client = OnvifClient(
         host=user_input[CONF_HOST],
@@ -72,9 +85,28 @@ async def validate_input(hass: Any, user_input: dict[str, Any]) -> dict[str, Any
         username=user_input[CONF_USERNAME],
         password=user_input[CONF_PASSWORD],
     )
-    info = await client.async_connect()
 
-    brand = detect_brand(info.manufacturer, info.model)
+    info = None
+    onvif_error = None
+    try:
+        info = await client.async_connect()
+    except OnvifAuthError:
+        raise
+    except OnvifError as exc:
+        onvif_error = exc
+
+    manufacturer = info.manufacturer if info else ""
+    model = info.model if info else ""
+
+    brand = detect_brand(manufacturer, model)
+    if brand == BRAND_ONVIF:
+        brand = await detect_brand_by_port(user_input[CONF_HOST])
+
+    # ONVIF unreachable and no port fingerprint matched -> report the error.
+    if info is None and brand == BRAND_ONVIF:
+        raise OnvifConnectionError(
+            f"Could not connect to {user_input[CONF_HOST]}"
+        ) from onvif_error
 
     session = async_get_clientsession(hass)
     adapter = create_adapter(
@@ -84,8 +116,8 @@ async def validate_input(hass: Any, user_input: dict[str, Any]) -> dict[str, Any
         user_input[CONF_USERNAME],
         user_input[CONF_PASSWORD],
         1,
-        info.manufacturer,
-        info.model,
+        manufacturer,
+        model,
         session,
     )
 
@@ -100,9 +132,9 @@ async def validate_input(hass: Any, user_input: dict[str, Any]) -> dict[str, Any
             channel_count = int(count)
 
     return {
-        "manufacturer": info.manufacturer,
-        "model": info.model,
-        "serial_number": info.serial_number or "",
+        "manufacturer": manufacturer,
+        "model": model,
+        "serial_number": (info.serial_number or "") if info else "",
         "brand": brand,
         "device_type": device_type,
         "channel_count": channel_count,

@@ -151,6 +151,23 @@ class BrandAdapter(ABC):
             )
         return response
 
+    async def _request_raw(
+        self, method: str, url: str, **kwargs: Any
+    ) -> aiohttp.ClientResponse:
+        """Perform an HTTP request without auth or status checks.
+
+        Used by adapters implementing their own auth flow (e.g. Digest).
+        """
+        import aiohttp  # local import to keep module import cheap
+
+        if self.session is None:
+            raise BrandAdapterError("No aiohttp session was provided")
+
+        try:
+            return await self.session.request(method, url, **kwargs)
+        except aiohttp.ClientError as exc:
+            raise BrandAdapterError(f"Request to {url} failed: {exc}") from exc
+
     def _http_base(self) -> str:
         """Return the HTTP base URL for the device."""
         return f"http://{self.host}:{self.port}"

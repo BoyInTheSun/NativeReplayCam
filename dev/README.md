@@ -32,7 +32,7 @@ pip install aiohttp onvif-zeep-async         # 真机测试所需（见下文）
 
 | 测试块 | 内容 |
 |--------|------|
-| brand detection | 根据 ONVIF 制造商/型号识别品牌，输出适配器 |
+| brand detection | 根据 ONVIF 制造商/型号识别品牌；ONVIF 不可用时按 SDK 端口指纹（8000=海康 / 37777=大华）兜底 |
 | values | ONVIF 设备信息（制造商/型号/固件/序列号）、品牌设备类型、通道数 |
 | live stream | RTSP 流地址构造 + RTSP 端口/握手探测 |
 | snapshot | 快照 URL + HTTP 下载（字节数） |
