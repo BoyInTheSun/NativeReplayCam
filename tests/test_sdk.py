@@ -1,5 +1,7 @@
 """Tests for brand detection and adapter URL building."""
 
+from datetime import UTC, datetime
+
 from custom_components.nativereplaycam.const import (
     BRAND_AUTO,
     BRAND_DAHUA,
@@ -7,6 +9,7 @@ from custom_components.nativereplaycam.const import (
     BRAND_ONVIF,
     BRAND_TPLINK,
 )
+from custom_components.nativereplaycam.onvif.types import Recording
 from custom_components.nativereplaycam.sdk import (
     create_adapter,
     detect_brand,
@@ -85,11 +88,27 @@ def test_dahua_stream_and_snapshot_url() -> None:
     assert adapter.get_stream_url("main").startswith(
         "rtsp://admin:pass@192.168.1.11:554/cam/realmonitor"
     )
-    assert "subtype=0" in adapter.get_stream_url("main")
+    assert adapter.get_stream_url("main") == (
+        "rtsp://admin:pass@192.168.1.11:554/cam/realmonitor?channel=1&subtype=0"
+    )
     assert "subtype=1" in adapter.get_stream_url("sub")
     assert (
         adapter.get_snapshot_url()
         == "http://192.168.1.11:80/cgi-bin/snapshot.cgi?channel=1"
+    )
+
+
+def test_hikvision_replay_url_includes_time_window() -> None:
+    adapter = HikvisionAdapter("192.168.1.10", 80, "admin", "pass", channel=1)
+    recording = Recording(
+        start_time=datetime(2026, 1, 1, 8, 0, tzinfo=UTC),
+        end_time=datetime(2026, 1, 1, 9, 0, tzinfo=UTC),
+        source="hikvision",
+        track_token="101",
+    )
+    assert adapter.get_replay_url(recording) == (
+        "rtsp://admin:pass@192.168.1.10:554/Streaming/tracks/101"
+        "?starttime=20260101T080000Z&endtime=20260101T090000Z"
     )
 
 

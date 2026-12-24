@@ -7,13 +7,13 @@ ISAPI reference:
 - two-way:      PUT  /ISAPI/System/TwoWayAudio/channels/<channel>/open
                 PUT  /ISAPI/System/TwoWayAudio/channels/<channel>/close
 - recordings:   POST /ISAPI/ContentMgmt/search
-                RTSP rtsp://<host>:554/Streaming/tracks/<track_id>
+                RTSP rtsp://<host>:554/Streaming/tracks/<track_id>?starttime=...&endtime=...
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 
 from ..const import BRAND_HIKVISION, STREAM_PROFILE_MAIN, STREAM_PROFILE_SUB
 from ..onvif.replay import format_iso8601
@@ -109,7 +109,19 @@ class HikvisionAdapter(BrandAdapter):
         track_id = recording.track_token or recording.recording_token
         if not track_id:
             return None
-        return f"{self._rtsp_base()}/Streaming/tracks/{track_id}"
+        start = self._format_replay_time(recording.start_time)
+        end = self._format_replay_time(recording.end_time)
+        return (
+            f"{self._rtsp_base()}/Streaming/tracks/{track_id}"
+            f"?starttime={start}&endtime={end}"
+        )
+
+    @staticmethod
+    def _format_replay_time(value: datetime) -> str:
+        """Format a datetime the way the Hikvision playback URL expects."""
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
 
     # -- ISAPI payload helpers --------------------------------------------
 

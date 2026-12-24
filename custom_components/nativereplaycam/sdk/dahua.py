@@ -38,7 +38,7 @@ class DahuaAdapter(BrandAdapter):
         subtype = "0" if profile != STREAM_PROFILE_SUB else "1"
         return (
             f"{self._rtsp_base()}/cam/realmonitor"
-            f"?channel={self.channel}&subtype={subtype}&unicast=true&proto=Onvif"
+            f"?channel={self.channel}&subtype={subtype}"
         )
 
     def get_snapshot_url(self) -> str:
